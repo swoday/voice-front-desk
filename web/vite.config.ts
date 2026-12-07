@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
+import { parseComparison, pendingComparison } from "./src/compare.ts";
+import { resolvePlatformCards } from "./src/platform.ts";
 import {
   MAX_BODY_BYTES,
   TOO_LARGE_MESSAGE,
@@ -18,7 +20,18 @@ function loadPage(): string {
   const study = parseCaseStudy(
     JSON.parse(readFileSync(join(root, "public/data/case-study.json"), "utf8")),
   );
-  return renderPage(study);
+  const side = join(root, "public/data/side-by-side.json");
+  let comparison = pendingComparison();
+  if (existsSync(side)) {
+    try {
+      comparison = parseComparison(JSON.parse(readFileSync(side, "utf8")));
+    } catch {
+      comparison = pendingComparison();
+    }
+  }
+  const docPath = join(root, "../docs/GROK-PLATFORM.md");
+  const doc = existsSync(docPath) ? readFileSync(docPath, "utf8") : null;
+  return renderPage(study, comparison, resolvePlatformCards(doc));
 }
 
 function sitePlugin(): Plugin {
