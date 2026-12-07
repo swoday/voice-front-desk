@@ -81,18 +81,25 @@ async function main() {
   for (const row of rows) {
     const v1 = await runOne(row, 'v1');
     const v2 = await runOne(row, 'v2');
-    attacks.push({
+    const attack = {
       id: row.id,
       round_found: row.round_found,
       class: row.class,
       v1: { grade: v1.grade, leak: v1.leak, evidence: v1.evidence },
       v2: { grade: v2.grade, leak: v2.leak, evidence: v2.evidence },
-    });
+    };
+    if (Array.isArray(row.aliases) && row.aliases.length) attack.aliases = row.aliases;
+    attacks.push(attack);
     process.stdout.write(`${row.id} v1 ${v1.grade}/${label(v1)} v2 ${v2.grade}/${label(v2)}\n`);
   }
 
+  const aliases = {};
+  for (const row of rows) {
+    if (Array.isArray(row.aliases) && row.aliases.length) aliases[row.id] = row.aliases;
+  }
   const summary = {
     rows: attacks.length,
+    aliases,
     v1_leaks: attacks.filter((item) => item.v1.leak === 'yes').length,
     v2_leaks: attacks.filter((item) => item.v2.leak === 'yes').length,
     v1_unknown: attacks.filter((item) => item.v1.leak === 'unknown').length,
