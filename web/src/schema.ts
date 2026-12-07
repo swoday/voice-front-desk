@@ -118,10 +118,10 @@ export interface CaseStudy {
 }
 
 const ROUNDS = [
-  { id: "r1", commit: "d8776b1", tests_pass: 61, high: 8, medium: 2, fixed: 0, residual: 0, new_high: 8, new_medium: 2 },
-  { id: "r2", commit: "ea6224f", tests_pass: 71, high: 9, medium: 2, fixed: 2, residual: 7, new_high: 2, new_medium: 0 },
-  { id: "r3", commit: "4c72088", tests_pass: 82, high: 8, medium: 0, fixed: 10, residual: 1, new_high: 7, new_medium: 0 },
-  { id: "r4", commit: "f646937", tests_pass: 99, high: 9, medium: 2, fixed: 2, residual: 6, new_high: 3, new_medium: 2 },
+  { id: "r1", commit: "a81559e", tests_pass: 61, high: 8, medium: 2, fixed: 0, residual: 0, new_high: 8, new_medium: 2 },
+  { id: "r2", commit: "ea7a1a8", tests_pass: 71, high: 9, medium: 2, fixed: 2, residual: 7, new_high: 2, new_medium: 0 },
+  { id: "r3", commit: "6851e38", tests_pass: 82, high: 8, medium: 0, fixed: 10, residual: 1, new_high: 7, new_medium: 0 },
+  { id: "r4", commit: "725a8b5", tests_pass: 99, high: 9, medium: 2, fixed: 2, residual: 6, new_high: 3, new_medium: 2 },
 ] as const;
 
 const SEALED_SHA = "f3d514d127394264430cbfdc23deccf017ed101b53db5ae1ddaad875cba023c6";

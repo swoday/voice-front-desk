@@ -6,7 +6,7 @@ const CAUSE_TITLES: Record<string, string> = {};
 export function renderPage(study: CaseStudy): string {
   for (const cause of study.root_causes.items) CAUSE_TITLES[cause.id] = cause.title;
   return `<div class="sticky-wrap">
-<p class="banner" role="status">Not production-safe. This is a case study of a core that was not merged.</p>
+<p class="banner" role="status">Not production-safe. This is a case study of a core that failed four independent reviews.</p>
 <header class="top">
   <a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Voice Front Desk</a>
   <nav aria-label="Page">

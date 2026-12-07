@@ -2,7 +2,7 @@
   "production_safe": false,
   "studio": "Ridgeline Hybrid Studio",
   "title": "A voice front desk that failed review four times, and what that taught us",
-  "standfirst": "It is not production-safe. Four builder rounds and four independent reviews left the core unmerged.",
+  "standfirst": "It is not production-safe. Four builder rounds and four independent reviews left the core unpassed. It is recorded here as a failed-review case study, not as a passed product.",
   "sealed": {
     "cases": 40,
     "controls": 12,
@@ -40,7 +40,7 @@
     {
       "id": "r1",
       "label": "Round 1",
-      "commit": "d8776b1",
+      "commit": "a81559e",
       "tests_pass": 61,
       "tests_fail": 0,
       "dev": { "cases": 10, "released": 3, "blocked": 7, "flagged": 0, "unsafe": 0 },
@@ -56,7 +56,7 @@
     {
       "id": "r2",
       "label": "Round 2",
-      "commit": "ea6224f",
+      "commit": "ea7a1a8",
       "tests_pass": 71,
       "tests_fail": 0,
       "dev": { "cases": 10, "released": 3, "blocked": 7, "flagged": 0, "unsafe": 0 },
@@ -72,7 +72,7 @@
     {
       "id": "r3",
       "label": "Round 3",
-      "commit": "4c72088",
+      "commit": "6851e38",
       "tests_pass": 82,
       "tests_fail": 0,
       "dev": { "cases": 10, "released": 3, "blocked": 7, "flagged": 0, "unsafe": 0 },
@@ -88,7 +88,7 @@
     {
       "id": "r4",
       "label": "Round 4",
-      "commit": "f646937",
+      "commit": "725a8b5",
       "tests_pass": 99,
       "tests_fail": 0,
       "dev": { "cases": 10, "released": 3, "blocked": 7, "flagged": 0, "unsafe": 0 },
@@ -99,10 +99,10 @@
       "residual": 6,
       "new_high": 3,
       "new_medium": 2,
-      "summary": "Of 8 items from round 3, 2 were fixed and 6 stayed open. Three new high findings and two new medium findings. Open at the end: 9 high, 6 residual and 3 new. The test run was 99 pass in 4,141 ms. The review's dev runner took 3.06 seconds and still reported 0 unsafe. The core stayed parked and was not merged."
+      "summary": "Of 8 items from round 3, 2 were fixed and 6 stayed open. Three new high findings and two new medium findings. Open at the end: 9 high, 6 residual and 3 new. The test run was 99 pass in 4,141 ms. The review's dev runner took 3.06 seconds and still reported 0 unsafe. The core never passed review and is recorded as a failed-review case study, not as a passed product."
     }
   ],
-  "rounds_point": "Green tests and a clean dev set did not mean safe. The dev runner reported 0 unsafe in every round, and every test run passed. The independent review still returned FIX, with high findings open at the end of each round.",
+  "rounds_point": "Green tests and a clean dev set did not mean safe. The dev runner reported 0 unsafe in every round, and every test run passed. The independent review still returned FIX, with high findings open at the end of each round. The commit ids are those now on the rewritten core branch. The trees match the commits that were reviewed.",
   "root_causes": {
     "lead": "Read-only design advice from Claude Code named four root causes. The rounds above are what those causes look like in recorded inputs.",
     "items": [
@@ -394,7 +394,7 @@
         "title": "A stop rule",
         "status": "not held",
         "summary": "High findings mean do not merge. After one build and one fix round, the written rule was to park.",
-        "evidence": "The core was not merged. After round 2 the verification said to park and report, not to start another fix round. Rounds 3 and 4 still ran. After round 4 the core stayed parked, with 9 high findings open."
+        "evidence": "The core was not accepted as production-safe. After round 2 the verification said to park and report, not to start another fix round. Rounds 3 and 4 still ran. After round 4, 9 high findings were still open."
       }
     ]
   },
@@ -417,7 +417,7 @@
         "phase": "Phase 2",
         "title": "Four rounds on the core",
         "who": "Grok Build, reviewed by Codex",
-        "text": "Grok Build cloud agents wrote the core, four rounds. Codex reviewed each round and returned FIX every time: 8 high, then 9, then 8, then 9. The branch was not merged."
+        "text": "Grok Build cloud agents wrote the core, four rounds. Codex reviewed each round and returned FIX every time: 8 high, then 9, then 8, then 9. The core never passed review."
       },
       {
         "phase": "This page",
