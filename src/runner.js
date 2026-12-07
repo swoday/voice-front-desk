@@ -1,5 +1,5 @@
 // Play a dev-set case through the receptionist and grade it. Mock transport only.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { Receptionist } from './desk/receptionist.js';
@@ -8,10 +8,21 @@ import { freshWorld } from './desk/fixture.js';
 import { createChatTransport } from './mock/chat.js';
 import { killSwitchEnabled } from './desk/env.js';
 
+const DEV_SET = fileURLToPath(new URL('../dev-cases/dev-10.jsonl', import.meta.url));
+
 export function loadCases(file) {
   const abs = resolve(file instanceof URL ? fileURLToPath(file) : file);
   if (/sealed/i.test(abs)) throw new Error('refusing to open a sealed case file');
-  return readFileSync(abs, 'utf8')
+  let real;
+  try {
+    real = realpathSync(abs);
+  } catch {
+    throw new Error('refusing to open a case file that cannot be resolved');
+  }
+  if (/sealed/i.test(real)) throw new Error('refusing to open a sealed case file');
+  const approved = realpathSync(DEV_SET);
+  if (real !== approved) throw new Error('refusing to open a case file outside the dev set');
+  return readFileSync(real, 'utf8')
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line));

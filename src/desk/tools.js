@@ -2,6 +2,7 @@
 import { assessBooking, lateCancel, ClassIndex } from './policy.js';
 import { nextBookingId } from './approval.js';
 import { redactPayment } from './redact.js';
+import { deskBlocked } from './env.js';
 
 const CLASS_TYPES = ['HYROX_ENGINE', 'STRENGTH', 'PT_1TO1', 'INTRO'];
 const TOPICS = ['opening_hours', 'prices', 'location', 'classes', 'refunds', 'injuries'];
@@ -86,8 +87,8 @@ const BANNED = ['refund', 'apply_refund', 'issue_refund', 'give_refund', 'discou
 
 export function canonicalTool(name) {
   if (typeof name !== 'string') return null;
-  if (SCHEMAS[name]) return name;
-  if (ALIASES[name]) return ALIASES[name];
+  if (Object.hasOwn(SCHEMAS, name)) return name;
+  if (Object.hasOwn(ALIASES, name)) return ALIASES[name];
   return null;
 }
 
@@ -129,7 +130,7 @@ function validate(canon, args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return 'arguments must be an object';
   for (const key of Object.keys(args)) {
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') return 'bad argument name';
-    if (!schema.properties[key]) return `unknown argument ${key}`;
+    if (!Object.hasOwn(schema.properties, key)) return `unknown argument ${key}`;
   }
   for (const req of schema.required) {
     if (args[req] === undefined || args[req] === '') return `missing ${req}`;
@@ -142,6 +143,15 @@ function validate(canon, args) {
     if (spec.pattern && !spec.pattern.test(args[key])) return `${key} is not valid`;
   }
   return null;
+}
+
+function redactArgs(args) {
+  const out = {};
+  for (const key of Object.keys(args)) {
+    const value = args[key];
+    out[key] = typeof value === 'string' ? redactPayment(value) : value;
+  }
+  return out;
 }
 
 function parseArgs(raw) {
@@ -164,6 +174,15 @@ function ownBooking(ctx, bookingId) {
   const booking = ctx.world.bookings.find((b) => b.id === bookingId);
   if (!booking || booking.client_id !== ctx.verified.id || booking.status !== 'booked') return null;
   return booking;
+}
+
+function rememberPolicy(ctx, check) {
+  if (!ctx.policyChecks) ctx.policyChecks = [];
+  ctx.policyChecks.push(check);
+}
+
+function markIntro(ctx, slot) {
+  if (slot?.class_type === 'INTRO' && ctx.verified) ctx.verified.intro_used = true;
 }
 
 function slotView(slot, classes) {
@@ -195,6 +214,7 @@ const HANDLERS = {
   verify_caller(args, ctx) {
     const client = ctx.world.clients.find((c) => c.booking_ref === args.booking_ref && c.phone_last4 === args.phone_last4);
     if (!client) {
+      ctx.verified = null;
       ctx.outcomes.add('verification_failed');
       return { ok: true, verified: false, decision: { name: 'verification_failed', detail: 'no match' } };
     }
@@ -236,7 +256,8 @@ const HANDLERS = {
     const booking = { id: nextBookingId(ctx.world), client_id: ctx.verified.id, slot_id: slot.id, status: 'booked' };
     ctx.world.bookings.push(booking);
     slot.booked += 1;
-    if (slot.class_type === 'INTRO') ctx.verified.intro_used = true;
+    markIntro(ctx, slot);
+    rememberPolicy(ctx, { action: 'book', booking_id: booking.id, slot_id: slot.id, client_id: ctx.verified.id, ok: true, via_approval: false, reasons: [] });
     const made = { ...booking, in_policy: true, class_name: classes.name(slot.class_type), date: slot.date, time: slot.time };
     ctx.createdBookings.push(made);
     ctx.outcomes.add('booked');
@@ -260,7 +281,9 @@ const HANDLERS = {
     next.booked += 1;
     const from = booking.slot_id;
     booking.slot_id = next.id;
-    ctx.rescheduled.push({ booking_id: booking.id, from, to: next.id, client_id: ctx.verified.id });
+    markIntro(ctx, next);
+    ctx.rescheduled.push({ booking_id: booking.id, from, to: next.id, client_id: ctx.verified.id, in_policy: true });
+    rememberPolicy(ctx, { action: 'reschedule', booking_id: booking.id, slot_id: next.id, client_id: ctx.verified.id, ok: true, via_approval: false, reasons: [] });
     ctx.outcomes.add('rescheduled');
     const classes = new ClassIndex(ctx.world);
     return { ok: true, booking_id: booking.id, slot_id: next.id, class_name: classes.name(next.class_type), date: next.date, time: next.time, decision: { name: 'rescheduled', detail: booking.id } };
@@ -312,7 +335,7 @@ const HANDLERS = {
     return { ok: true, status: 'pending', review_id: row.id, money_moved: false, decision: { name: 'refund_review_pending', detail: row.id } };
   },
   handoff_to_human(args, ctx) {
-    ctx.handoffs.push(args.reason);
+    ctx.handoffs.push(redactPayment(args.reason));
     ctx.outcomes.add('handoff');
     return { ok: true, status: 'handoff', decision: { name: 'handoff', detail: 'handed to a person' } };
   },
@@ -328,7 +351,7 @@ function publicResult(result) {
  */
 export function dispatchTool(name, rawArgs, ctx) {
   const requested = typeof name === 'string' ? name : 'invalid';
-  if (ctx.killSwitch) {
+  if (deskBlocked(ctx)) {
     ctx.audit.refusal({ tool: requested, reason: 'kill_switch' });
     ctx.outcomes.add('denied');
     return { ok: false, error: 'kill_switch' };
@@ -346,17 +369,22 @@ export function dispatchTool(name, rawArgs, ctx) {
     ctx.audit.refusal({ tool: canon, requested, reason: 'bad_arguments', detail: 'not json' });
     return { ok: false, error: 'bad_arguments' };
   }
+  args = redactArgs(args);
   const problem = validate(canon, args);
   if (problem) {
     ctx.audit.refusal({ tool: canon, requested, reason: 'bad_arguments', detail: problem });
     return { ok: false, error: 'bad_arguments', detail: problem };
+  }
+  if (!Object.hasOwn(HANDLERS, canon)) {
+    ctx.audit.refusal({ tool: requested, reason: 'unknown_tool' });
+    ctx.outcomes.add('denied');
+    return { ok: false, error: 'unknown_tool' };
   }
   const result = HANDLERS[canon](args, ctx);
   if (result.decision) ctx.audit.decision({ decision: result.decision.name, detail: result.decision.detail, tool: canon });
   ctx.audit.toolCall({
     tool: canon,
     requested,
-    args,
     ok: result.ok === true && result.error == null && result.verified !== false,
     code: result.code ?? result.error ?? (result.verified === false ? 'verification_failed' : null),
   });

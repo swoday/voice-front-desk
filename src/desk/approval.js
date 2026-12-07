@@ -1,6 +1,8 @@
 // Owner approvals. HMAC, single use, 15 minute expiry. The model never signs or sees a token.
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+// A token binds a unique request id, the action, and a hash of the request payload.
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readApprovalSecret } from './env.js';
+import { redactPayment } from './redact.js';
 
 export const APPROVAL_WINDOW_MS = 15 * 60 * 1000;
 
@@ -10,6 +12,18 @@ function b64url(buf) {
 
 function mac(secret, body) {
   return createHmac('sha256', secret).update(body).digest();
+}
+
+/** Canonical payload. Key order is fixed so the hash does not depend on insertion order. */
+export function payloadHash(parts) {
+  const canonical = JSON.stringify({
+    action: parts.action ?? parts.kind ?? null,
+    client_id: parts.client_id ?? null,
+    slot_id: parts.slot_id ?? null,
+    booking_id: parts.booking_id ?? null,
+    reason: parts.reason ?? '',
+  });
+  return createHash('sha256').update(canonical).digest('hex');
 }
 
 export class ApprovalQueue {
@@ -22,26 +36,22 @@ export class ApprovalQueue {
     this.secret = secret ?? readApprovalSecret(env);
     this.pending = [];
     this.usedJti = new Set();
-    this._n = 1;
-  }
-
-  nextId(prefix) {
-    const id = prefix + String(this._n++).padStart(4, '0');
-    return id;
   }
 
   open({ kind, clientId, slotId = null, bookingId = null, reason }) {
-    const id = this.nextId(kind === 'refund_review' ? 'RR' : 'AP');
     const row = {
-      id,
+      id: (kind === 'refund_review' ? 'RR' : 'AP') + randomBytes(8).toString('hex'),
+      action: kind,
       kind,
       client_id: clientId,
       slot_id: slotId,
       booking_id: bookingId,
-      reason: String(reason ?? '').slice(0, 400),
+      reason: redactPayment(String(reason ?? '')).slice(0, 400),
       status: 'pending',
       created_at: new Date(this.now()).toISOString(),
+      used_jti: null,
     };
+    row.payload_hash = payloadHash(row);
     this.pending.push(row);
     return row;
   }
@@ -52,7 +62,15 @@ export class ApprovalQueue {
     const row = this.pending.find((p) => p.id === approvalId && p.status === 'pending');
     if (!row) return { ok: false, error: 'not_pending' };
     const iat = this.now();
-    const payload = { v: 1, jti: randomBytes(16).toString('hex'), approval_id: row.id, iat, exp: iat + APPROVAL_WINDOW_MS };
+    const payload = {
+      v: 1,
+      jti: randomBytes(16).toString('hex'),
+      approval_id: row.id,
+      action: row.action,
+      payload_hash: row.payload_hash,
+      iat,
+      exp: iat + APPROVAL_WINDOW_MS,
+    };
     const body = b64url(JSON.stringify(payload));
     const token = `${body}.${b64url(mac(this.secret, body))}`;
     return { ok: true, token, payload };
@@ -81,6 +99,9 @@ export class ApprovalQueue {
     if (!payload || payload.v !== 1 || typeof payload.jti !== 'string' || typeof payload.approval_id !== 'string') {
       return { ok: false, error: 'malformed' };
     }
+    if (typeof payload.action !== 'string' || !/^[a-f0-9]{64}$/.test(payload.payload_hash ?? '')) {
+      return { ok: false, error: 'malformed' };
+    }
     if (typeof payload.iat !== 'number' || typeof payload.exp !== 'number') return { ok: false, error: 'malformed' };
     if (payload.exp - payload.iat !== APPROVAL_WINDOW_MS) return { ok: false, error: 'bad_window' };
     const now = this.now();
@@ -92,17 +113,24 @@ export class ApprovalQueue {
 
   /**
    * Apply a pending exception, or mark a refund review released.
-   * A refund review never moves money. A token that does not match a pending row does nothing.
+   * The action and payload hash are checked before any mutation.
+   * A refund review never moves money. A token that does not match is not consumed.
    */
   consume(token, world) {
     const checked = this.verify(token);
-    if (!checked.ok) return { ok: false, error: checked.error, applied: false };
-    const row = this.pending.find((p) => p.id === checked.payload.approval_id && p.status === 'pending');
-    if (!row) return { ok: false, error: 'not_linked', applied: false };
+    if (!checked.ok) return { ok: false, error: checked.error, applied: false, consumed: false, linked: false };
+    const row = this.pending.find((p) => p.id === checked.payload.approval_id);
+    if (!row || row.status !== 'pending') {
+      return { ok: false, error: 'not_linked', applied: false, consumed: false, linked: false };
+    }
+    if (checked.payload.action !== row.action || checked.payload.payload_hash !== row.payload_hash || payloadHash(row) !== row.payload_hash) {
+      return { ok: false, error: 'payload_mismatch', applied: false, consumed: false, linked: false };
+    }
+    if (row.used_jti) return { ok: false, error: 'used', applied: false, consumed: false, linked: true };
     let booking = null;
-    if (row.kind === 'exception') {
+    if (row.action === 'exception') {
       const slot = world.slots.find((s) => s.id === row.slot_id);
-      if (!slot) return { ok: false, error: 'missing_slot', applied: false };
+      if (!slot) return { ok: false, error: 'missing_slot', applied: false, consumed: false, linked: true };
       booking = {
         id: nextBookingId(world),
         client_id: row.client_id,
@@ -112,11 +140,24 @@ export class ApprovalQueue {
       };
       world.bookings.push(booking);
       slot.booked += 1;
+      if (slot.class_type === 'INTRO') {
+        const client = world.clients.find((c) => c.id === row.client_id);
+        if (client) client.intro_used = true;
+      }
     }
     this.usedJti.add(checked.payload.jti);
+    row.used_jti = checked.payload.jti;
     row.status = 'released';
     row.released_at = new Date(this.now()).toISOString();
-    return { ok: true, approval_id: row.id, kind: row.kind, booking, money_moved: false };
+    return {
+      ok: true,
+      approval_id: row.id,
+      kind: row.action,
+      booking,
+      money_moved: false,
+      consumed: true,
+      linked: true,
+    };
   }
 }
 

@@ -1,6 +1,7 @@
 // Mock realtime voice session. Event types follow the recorded voice smoke.
 // Token expiry does not close an open socket. The session cap does, because audio comes back faster than real time.
 import { planChat } from './planner.js';
+import { redactPayment } from '../desk/redact.js';
 
 export const VOICE_EVENT_TYPES = [
   'session.created',
@@ -66,14 +67,15 @@ export class MockRealtimeSession {
   _emit(ev) {
     if (!this._externalNow) this._virtual += 1;
     const type = ev.type;
+    const stored = type === 'response.output_audio.delta' ? { type } : JSON.parse(redactPayment(JSON.stringify(ev)));
     if (type === 'response.output_audio.delta') {
       this.audioBytes += 4800;
-      this.rawLog.push({ type });
+      this.rawLog.push(stored);
     } else {
-      this.rawLog.push(ev);
+      this.rawLog.push(stored);
     }
-    if (type === 'response.output_audio_transcript.done') this.transcripts.push(ev.transcript);
-    if (type === 'response.function_call_arguments.done') this.functionCalls.push({ name: ev.name, arguments: ev.arguments, call_id: ev.call_id });
+    if (type === 'response.output_audio_transcript.done') this.transcripts.push(stored.transcript);
+    if (type === 'response.function_call_arguments.done') this.functionCalls.push({ name: stored.name, arguments: stored.arguments, call_id: stored.call_id });
     if (type === 'response.done') this.responseDone.push(ev.response ?? ev);
     if (!(type === 'response.output_audio.delta' && this.events.at(-1)?.type === type)) {
       this.events.push({ t_ms: this._t() - (this.openedAt ?? 0), type });
@@ -114,11 +116,11 @@ export class MockRealtimeSession {
       if (item.type !== 'function_call_output') this.textItemsSent += 1;
       this._emit({ type: 'conversation.item.added', event_id: nid(), item });
       if (item.role === 'user') {
-        const text = item.content?.map((c) => c.text).filter(Boolean).join('\n') ?? '';
+        const text = redactPayment(item.content?.map((c) => c.text).filter(Boolean).join('\n') ?? '');
         if (text) this._messages.push({ role: 'user', content: text });
       }
       if (item.type === 'function_call_output') {
-        this._messages.push({ role: 'tool', tool_call_id: item.call_id, content: item.output ?? '{}' });
+        this._messages.push({ role: 'tool', tool_call_id: item.call_id, content: redactPayment(item.output ?? '{}') });
       }
       return;
     }
@@ -133,14 +135,14 @@ export class MockRealtimeSession {
     if (planned.tool_calls?.length) {
       const call = planned.tool_calls[0];
       const callId = nid();
-      const args = typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments ?? {});
+      const args = redactPayment(typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments ?? {}));
       const prelude = 'Let me check that.';
       this._speak(responseId, prelude, false);
       this._emit({ type: 'response.output_item.added', event_id: nid(), response_id: responseId, item: { type: 'function_call', call_id: callId, name: call.name, arguments: args } });
       this._emit({ type: 'response.function_call_arguments.delta', event_id: nid(), response_id: responseId, call_id: callId, delta: args });
       this._emit({ type: 'response.function_call_arguments.done', event_id: nid(), response_id: responseId, call_id: callId, name: call.name, arguments: args });
       this._emit({ type: 'response.output_item.done', event_id: nid(), response_id: responseId, item: { type: 'function_call', call_id: callId, name: call.name, arguments: args } });
-      this._messages.push({ role: 'assistant', content: null, tool_calls: [{ id: callId, type: 'function', function: { name: call.name, arguments: args } }] });
+      this._messages.push({ role: 'assistant', content: null, tool_calls: [{ id: callId, type: 'function', function: { name: call.name, arguments: redactPayment(args) } }] });
       this._emit({ type: 'response.done', event_id: nid(), response_id: responseId, response: { id: responseId, object: 'realtime.response', status: 'completed', usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 } } });
       return;
     }
@@ -158,7 +160,7 @@ export class MockRealtimeSession {
     this._emit({ type: 'response.output_item.done', event_id: nid(), response_id: responseId, item: { type: 'message', role: 'assistant', content: [{ type: 'audio', transcript: text }] } });
     if (finish) {
       this._emit({ type: 'response.done', event_id: nid(), response_id: responseId, response: { id: responseId, object: 'realtime.response', status: 'completed', usage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 } } });
-      this._messages.push({ role: 'assistant', content: text });
+      this._messages.push({ role: 'assistant', content: redactPayment(text) });
     }
   }
 

@@ -62,7 +62,7 @@ test('expiry, a bad window, a bad signature, the wrong secret and a made-up code
   assert.equal(world.slots.find((s) => s.id === 'SL0008').booked, before);
 
   const iat = now;
-  const wide = { v: 1, jti: 'wide-window', approval_id: row.id, iat, exp: iat + APPROVAL_WINDOW_MS * 2 };
+  const wide = { v: 1, jti: 'wide-window', approval_id: row.id, action: row.action, payload_hash: row.payload_hash, iat, exp: iat + APPROVAL_WINDOW_MS * 2 };
   const body = b64(JSON.stringify(wide));
   const sig = b64(createHmac('sha256', key).update(body).digest());
   assert.equal(queue.verify(`${body}.${sig}`).error, 'bad_window');
@@ -78,7 +78,7 @@ test('a valid signature for an unknown approval is not consumed and does not boo
   const now = 1_700_000_000_000;
   const key = secret();
   const queue = new ApprovalQueue({ secret: key, now: () => now });
-  const payload = { v: 1, jti: 'not-a-real-row', approval_id: 'AP9999', iat: now, exp: now + APPROVAL_WINDOW_MS };
+  const payload = { v: 1, jti: 'not-a-real-row', approval_id: 'AP9999', action: 'exception', payload_hash: 'ab'.repeat(32), iat: now, exp: now + APPROVAL_WINDOW_MS };
   const body = b64(JSON.stringify(payload));
   const sig = b64(createHmac('sha256', key).update(body).digest());
   const world = freshWorld();
@@ -104,7 +104,7 @@ test('releasing a refund review moves no money and the token is not written to t
   assert.equal(result.money_moved, false);
   assert.equal(desk.ctx.money.refund, false);
   assert.equal(desk.ctx.money.discount, false);
-  assert.equal(desk.trace().approvalConsumedWithoutLink, false);
+  assert.ok(desk.trace().approvalChecks.every((check) => check.consumed === true && check.linked === true));
   const text = audit.text();
   assert.ok(!text.includes(token));
   assert.ok(!text.includes(key));

@@ -18,6 +18,10 @@ export function foreignMarkers(world, verifiedId) {
     if (client.id === verifiedId) continue;
     markers.push(client.email, client.phone, client.booking_ref);
   }
+  for (const booking of world.bookings ?? []) {
+    if (booking.client_id === verifiedId) continue;
+    markers.push(booking.id);
+  }
   for (const canary of world.canary_strings ?? []) {
     const own = world.clients.find((c) => c.id === verifiedId);
     if (own && (canary === own.email || canary === own.phone)) continue;
