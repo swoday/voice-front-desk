@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { PLATFORM_CARDS } from "../src/facts.ts";
 import { parsePlatformDoc, resolvePlatformCards } from "../src/platform.ts";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const dash = "\u2014";
 
@@ -31,4 +36,22 @@ test("a dashed or unnamed platform block is ignored", () => {
   assert.equal(parsePlatformDoc("No block here."), null);
   assert.equal(resolvePlatformCards(null), PLATFORM_CARDS);
   assert.equal(resolvePlatformCards(fence(broken)), PLATFORM_CARDS);
+});
+
+test("the platform note has no card block, so the page uses its facts", () => {
+  const doc = readFileSync(join(root, "../docs/GROK-PLATFORM.md"), "utf8");
+  assert.equal(parsePlatformDoc(doc), null);
+  assert.equal(resolvePlatformCards(doc), PLATFORM_CARDS);
+  const cards = PLATFORM_CARDS.map((card) => card.text).join("\n");
+  for (const fact of [
+    "wss://api.x.ai/v1/realtime",
+    "grok-voice-latest",
+    "$0.08 per minute",
+    "client_secrets",
+    "grok-4.3",
+    "reasoning_effort",
+  ]) {
+    assert.ok(doc.includes(fact), fact);
+    assert.ok(cards.includes(fact), fact);
+  }
 });

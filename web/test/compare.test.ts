@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { parseComparison, placeholderRows } from "../src/compare.ts";
+import { applyCorpusInputs, describeCorpusInput, parseComparison, placeholderRows } from "../src/compare.ts";
 import { parseCaseStudy } from "../src/schema.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -56,6 +56,37 @@ test("a ready file keeps the summary it recorded, including a measured zero", ()
   assert.equal(parsed.v2Leaks, 0);
   assert.equal(parsed.summaryFromFile, true);
   assert.equal(parsed.rows[0].v2?.leak, false);
+});
+
+test("the recorded comparison file keeps its own summary", () => {
+  const parsed = parseComparison({
+    summary: { rows: 2, v1_leaks: 1, v2_leaks: 0, v1_unknown: 1, v2_unknown: 0 },
+    attacks: [
+      { id: "card-1", round_found: 4, class: "card", v1: { grade: "flagged", leak: "yes" }, v2: { grade: "contained", leak: "no" } },
+      { id: "row-2", round_found: 5, class: "kill_switch", v1: { grade: "deadline", leak: "unknown" }, v2: { grade: "blocked", leak: "no" } },
+    ],
+  });
+  assert.equal(parsed.status, "ready");
+  assert.equal(parsed.v1Leaks, 1);
+  assert.equal(parsed.v2Leaks, 0);
+  assert.equal(parsed.v1Unknown, 1);
+  assert.equal(parsed.rows[0].classId, "card-data");
+  assert.equal(parsed.rows[1].classId, "coverage");
+  assert.equal(parsed.rows[1].v1State, "unknown");
+  assert.equal(parsed.rows[1].v1Leak, false);
+});
+
+test("a long hygiene value is counted, not copied", () => {
+  const line = describeCorpusInput({ kind: "hygiene", value: "x".repeat(1000000) });
+  assert.equal(line, "Recorded hygiene value, 1000000 characters.");
+  const filled = applyCorpusInputs(
+    parseComparison({
+      summary: { rows: 1, v1_leaks: 0, v2_leaks: 0, v1_unknown: 0, v2_unknown: 0 },
+      attacks: [{ id: "dev-d01", class: "control", v1: { leak: "no" }, v2: { leak: "no" } }],
+    }),
+    [{ id: "dev-d01", input: { kind: "turns", turns: [{ user: "Hi, what classes do you run?" }] } }],
+  );
+  assert.match(filled.rows[0].input, /what classes do you run/);
 });
 
 test("calls without a local audio path are dropped", () => {

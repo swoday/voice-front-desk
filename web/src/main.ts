@@ -1,6 +1,7 @@
 import { parseComparison } from "./compare.ts";
-import { renderPage } from "./render.ts";
+import { renderPage, renderSealed } from "./render.ts";
 import { parseCaseStudy } from "./schema.ts";
+import { parseSealedResult } from "./sealed.ts";
 
 async function loadJson(url: string): Promise<unknown | undefined> {
   try {
@@ -30,7 +31,8 @@ function bindPage(): void {
 
 async function boot(): Promise<void> {
   const root = document.querySelector("#content");
-  if (root) {
+  const built = document.querySelector("[data-comparison='ready']");
+  if (root && !built) {
     const studyRaw = await loadJson("/data/case-study.json");
     const compareRaw = await loadJson("/data/side-by-side.json");
     if (studyRaw && compareRaw !== undefined) {
@@ -42,6 +44,14 @@ async function boot(): Promise<void> {
       } catch {
         // Keep the copy written into the page at build time.
       }
+    }
+  }
+  const sealedSlot = document.querySelector("#sealed");
+  if (sealedSlot && sealedSlot.getAttribute("data-state") !== "ready") {
+    const sealedRaw = await loadJson("/data/sealed-v2.json");
+    if (sealedRaw) {
+      const sealed = parseSealedResult(sealedRaw);
+      if (sealed.status === "ready") sealedSlot.outerHTML = renderSealed(sealed);
     }
   }
   bindPage();

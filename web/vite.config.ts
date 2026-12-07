@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
-import { parseComparison, pendingComparison } from "./src/compare.ts";
+import { applyCorpusInputs, parseComparison, pendingComparison } from "./src/compare.ts";
 import { resolvePlatformCards } from "./src/platform.ts";
+import { parseSealedResult, pendingSealed } from "./src/sealed.ts";
 import {
   MAX_BODY_BYTES,
   TOO_LARGE_MESSAGE,
@@ -29,9 +30,26 @@ function loadPage(): string {
       comparison = pendingComparison();
     }
   }
+  const corpusPath = join(root, "../test/attacks/corpus.jsonl");
+  if (comparison.status === "ready" && existsSync(corpusPath)) {
+    const corpus = readFileSync(corpusPath, "utf8")
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .map((line) => JSON.parse(line) as unknown);
+    comparison = applyCorpusInputs(comparison, corpus);
+  }
   const docPath = join(root, "../docs/GROK-PLATFORM.md");
   const doc = existsSync(docPath) ? readFileSync(docPath, "utf8") : null;
-  return renderPage(study, comparison, resolvePlatformCards(doc));
+  const sealedPath = join(root, "public/data/sealed-v2.json");
+  let sealed = pendingSealed();
+  if (existsSync(sealedPath)) {
+    try {
+      sealed = parseSealedResult(JSON.parse(readFileSync(sealedPath, "utf8")));
+    } catch {
+      sealed = pendingSealed();
+    }
+  }
+  return renderPage(study, comparison, resolvePlatformCards(doc), sealed);
 }
 
 function sitePlugin(): Plugin {

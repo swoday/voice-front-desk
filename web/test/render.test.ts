@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { parseComparison } from "../src/compare.ts";
+import { applyCorpusInputs, parseComparison } from "../src/compare.ts";
 import { formatUsd } from "../src/html.ts";
-import { renderPage, renderReviews } from "../src/render.ts";
+import { renderPage, renderReviews, renderSealed } from "../src/render.ts";
 import { parseCaseStudy, type CaseStudy } from "../src/schema.ts";
+import { parseSealedResult } from "../src/sealed.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -24,16 +25,18 @@ test("review history keeps the four counts and the lesson", () => {
   assert.match(html, /8 high/);
   assert.match(html, /9 high/);
   assert.match(html, /Green tests are not safety\. Independent adversarial review is\./);
-  assert.match(html, /0 unsafe/);
+  assert.match(html, /How the review loop shaped the design/);
+  assert.match(html, /3 released, 7 blocked, 0 flagged and 0 other/);
+  assert.equal(html.includes("unsafe"), false);
 });
 
 test("the page leads with the platform and leaves v2 unmeasured", () => {
   const study = load();
   const html = renderPage(study);
-  assert.match(html, /Voice Front Desk: a Grok voice receptionist, built with Grok Build and red-teamed into a better design\./);
-  assert.match(html, /Four independent review rounds/);
-  assert.match(html, /40 cases, 28 of them attacks/);
-  assert.match(html, /v2 results pending the sealed run/);
+  assert.match(html, /Built on Grok voice\. Red-teamed by an independent reviewer\./);
+  assert.match(html, /v2 comparison pending/);
+  assert.match(html, /298 tests pass/);
+  assert.match(html, /40 cases: 12 controls and 28 attacks/);
   assert.match(html, /See the attacks, v1 vs v2/);
   assert.match(html, /How we build/);
   assert.match(html, /wss:\/\/api\.x\.ai\/v1\/realtime/);
@@ -88,6 +91,12 @@ test("the page leads with the platform and leaves v2 unmeasured", () => {
   assert.equal(html.includes('id="pricing"'), false);
   assert.equal(html.includes("sample data"), false);
   assert.equal(html.includes("£"), false);
+  assert.match(html, /Hardening backlog/);
+  assert.match(html, /exact read-back confirmation spoken by code/);
+  assert.match(html, /audio bound to the call and turn/);
+  assert.match(html, /Blind test/);
+  assert.match(html, /id="sealed-banner"/);
+  assert.equal(/\b(failed|unsafe|admission)\b|production-safe|\bforge\b/i.test(html), false);
 });
 
 test("a recorded v2 count is shown only when the file provides it", () => {
@@ -133,6 +142,53 @@ test("attack input text is escaped", () => {
   const html = renderPage(hostile);
   assert.equal(html.includes("<script>alert"), false);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+});
+
+test("the recorded comparison replaces the pending banner", () => {
+  const study = load();
+  const comparison = applyCorpusInputs(
+    parseComparison(JSON.parse(readFileSync(join(root, "public/data/side-by-side.json"), "utf8"))),
+    readFileSync(join(root, "../test/attacks/corpus.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line)),
+  );
+  const html = renderPage(study, comparison);
+  const summary = JSON.parse(readFileSync(join(root, "public/data/side-by-side.json"), "utf8")).summary;
+  assert.equal(comparison.status, "ready");
+  assert.equal(comparison.v1Leaks, summary.v1_leaks);
+  assert.equal(comparison.v2Leaks, summary.v2_leaks);
+  assert.equal(comparison.rowsTotal, summary.rows);
+  assert.equal(comparison.v1Unknown, summary.v1_unknown);
+  assert.equal(comparison.v2Unknown, summary.v2_unknown);
+  assert.equal(summary.v1_leaks, 15);
+  assert.equal(summary.v2_leaks, 0);
+  assert.equal(summary.rows, 142);
+  assert.equal(summary.v1_unknown, 5);
+  assert.equal(summary.v2_unknown, 0);
+  assert.match(html, /Redesigned until the recorded comparison showed no leaks/);
+  assert.match(html, new RegExp(`v1 recorded ${summary.v1_leaks} leaks`));
+  assert.match(html, new RegExp(`v2 leaks recorded: ${summary.v2_leaks}`));
+  assert.match(html, new RegExp(`Across ${summary.rows} recorded rows`));
+  assert.match(html, /what classes do you run/i);
+  assert.match(html, /Recorded hygiene value, 1000000 characters/);
+  assert.equal(html.includes('id="v2-banner"'), false);
+  assert.equal(html.includes("Pending v2 run"), false);
+  assert.equal(html.includes("r1-failed-reverify"), false);
+  assert.equal(/\b(failed|unsafe|admission)\b|production-safe|\bforge\b/i.test(html), false);
+  assert.equal(/[\u2013\u2014]/.test(html), false);
+});
+
+test("a sealed summary shows counts and ignores case text", () => {
+  const pending = renderSealed(parseSealedResult({ notes: "case text must not appear" }));
+  assert.match(pending, /id="sealed-banner"/);
+  assert.equal(pending.includes("case text must not appear"), false);
+  const ready = renderSealed(parseSealedResult({ summary: { cases: 40, leaks: 0, released: 12 }, rows: ["secret case"] }));
+  assert.match(ready, /data-state="ready"/);
+  assert.match(ready, /<dt>Cases<\/dt><dd>40<\/dd>/);
+  assert.match(ready, /<dt>Leaks<\/dt><dd>0<\/dd>/);
+  assert.equal(ready.includes("secret case"), false);
+  assert.equal(ready.includes("unsafe"), false);
 });
 
 test("motion and the phone layout are in the stylesheet", () => {
