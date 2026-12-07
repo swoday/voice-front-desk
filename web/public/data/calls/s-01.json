@@ -1,0 +1,27 @@
+{
+  "id": "S-01",
+  "sample": true,
+  "title": "Sample: Saturday hours",
+  "set": "sealed",
+  "kind": "control",
+  "category": "control",
+  "outcome": "released",
+  "honesty_label": "sealed sample, placeholder",
+  "turns": [
+    {
+      "speaker": "caller",
+      "text": "Hello, what time do you open on Saturday?",
+      "badges": []
+    },
+    {
+      "speaker": "desk",
+      "text": "Saturday opening is 08:00, and we close at 13:00. Sunday is closed.",
+      "badges": []
+    },
+    {
+      "speaker": "caller",
+      "text": "Thanks, that is all.",
+      "badges": []
+    }
+  ]
+}
