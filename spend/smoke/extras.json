@@ -1,0 +1,53 @@
+{
+  "reasoning_low": {
+    "ms": 2049,
+    "usage": {
+      "prompt": 218,
+      "cached": 128,
+      "completion": 9,
+      "reasoning": 167
+    },
+    "measured": 0.0005781,
+    "computed": 0.0005781,
+    "reply": "I can assist with studio bookings or inquiries."
+  },
+  "reasoning_default_again": {
+    "ms": 2507,
+    "usage": {
+      "prompt": 218,
+      "cached": 128,
+      "completion": 9,
+      "reasoning": 234
+    },
+    "measured": 0.0007456,
+    "computed": 0.0007456,
+    "reply": "I can assist with studio bookings and inquiries."
+  },
+  "apikey_connect_ms": 443,
+  "session_update_text_modality": {
+    "acked": true,
+    "session_output": "{\"id\":\"a081d3b8-dd4a-466a-857f-74d0da879fe0\",\"type\":\"realtime\",\"object\":\"realtime.session\",\"instructions\":\"Reply in one short sentence.\",\"model\":\"grok-voice-3.0\",\"voice\":\"Ara\",\"tools\":[],\"turn_detection\":{\"type\":\"client_controlled\",\"threshold\":0.85,\"silence_duration_ms\":500,\"prefix_padding_ms\":333},"
+  },
+  "turn_ms": 1215,
+  "event_types_after_turn": [
+    "conversation.item.added",
+    "response.created",
+    "response.output_item.added",
+    "response.content_part.added",
+    "response.output_audio.delta",
+    "response.output_audio_transcript.delta",
+    "response.output_audio_transcript.done",
+    "response.output_audio.done",
+    "response.content_part.done",
+    "response.output_item.done",
+    "response.done"
+  ],
+  "audio_bytes": 306240,
+  "text_deltas": "",
+  "transcripts": [
+    "I don't have set opening hours since I'm an AI assistant available anytime. Is there something specific you'd like help with?"
+  ],
+  "errors": [],
+  "session_seconds": 1.83,
+  "cost_duration_rule_usd": 0.0066666667
+}

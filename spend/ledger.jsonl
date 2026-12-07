@@ -1,0 +1,16 @@
+{"ts":"2026-12-07T12:05:07.127Z","type":"reserve","id":"r_b8e8646fe891","bucket":"phase0_smoke","worst_case_usd":0.03,"label":"smoke text call"}
+{"ts":"2026-12-07T12:05:11.099Z","type":"settle","id":"r_b8e8646fe891","bucket":"phase0_smoke","usd":0.0008381,"model":"grok-4.3","units":{"prompt":218,"cached":128,"completion":9,"reasoning":271},"note":"smoke text call","measured_usd":0.0008381,"computed_usd":0.0008381}
+{"ts":"2026-12-07T12:05:11.100Z","type":"reserve","id":"r_d0ad9718e0eb","bucket":"phase0_smoke","worst_case_usd":0.03,"label":"smoke function call, turn 1"}
+{"ts":"2026-12-07T12:05:13.816Z","type":"settle","id":"r_d0ad9718e0eb","bucket":"phase0_smoke","usd":0.00074935,"model":"grok-4.3","units":{"prompt":319,"cached":128,"completion":13,"reasoning":181},"note":"smoke function call, turn 1","measured_usd":0.00074935,"computed_usd":0.00074935}
+{"ts":"2026-12-07T12:05:13.817Z","type":"reserve","id":"r_f07a7470e690","bucket":"phase0_smoke","worst_case_usd":0.03,"label":"smoke function call, turn 2"}
+{"ts":"2026-12-07T12:05:15.112Z","type":"settle","id":"r_f07a7470e690","bucket":"phase0_smoke","usd":0.00069185,"model":"grok-4.3","units":{"prompt":541,"cached":128,"completion":10,"reasoning":50},"note":"smoke function call, turn 2","measured_usd":0.00069185,"computed_usd":0.00069185}
+{"ts":"2026-12-07T12:06:05.790Z","type":"reserve","id":"r_a589da01270b","bucket":"phase0_smoke","worst_case_usd":0.09,"label":"smoke voice session A (<1 min)"}
+{"ts":"2026-12-07T12:06:29.865Z","type":"settle","id":"r_a589da01270b","bucket":"phase0_smoke","usd":0.036,"model":"grok-voice-3.0","units":{"seconds":23.76,"text_items":1,"audio_seconds_out_est":7.33},"note":"smoke voice session A","computed_usd":0.036}
+{"ts":"2026-12-07T12:07:03.263Z","type":"reserve","id":"r_cfef5500748f","bucket":"phase0_smoke","worst_case_usd":0.09,"label":"smoke token expiry test (10s token)"}
+{"ts":"2026-12-07T12:07:20.119Z","type":"settle","id":"r_cfef5500748f","bucket":"phase0_smoke","usd":0.0306666667,"model":"grok-voice-3.0","units":{"seconds":16.19,"text_items":2},"note":"smoke token expiry test, 10s token","computed_usd":0.0306666667}
+{"ts":"2026-12-07T12:08:59.148Z","type":"reserve","id":"r_f2033e0237ea","bucket":"phase0_smoke","worst_case_usd":0.03,"label":"smoke reasoning_effort low"}
+{"ts":"2026-12-07T12:09:01.199Z","type":"settle","id":"r_f2033e0237ea","bucket":"phase0_smoke","usd":0.0005781,"model":"grok-4.3","note":"smoke reasoning_effort low","measured_usd":0.0005781,"computed_usd":0.0005781}
+{"ts":"2026-12-07T12:09:01.199Z","type":"reserve","id":"r_6146b1491929","bucket":"phase0_smoke","worst_case_usd":0.03,"label":"smoke default reasoning, repeat (cache check)"}
+{"ts":"2026-12-07T12:09:03.706Z","type":"settle","id":"r_6146b1491929","bucket":"phase0_smoke","usd":0.0007456,"model":"grok-4.3","note":"smoke default reasoning, repeat (cache check)","measured_usd":0.0007456,"computed_usd":0.0007456}
+{"ts":"2026-12-07T12:09:03.707Z","type":"reserve","id":"r_e207adb016b1","bucket":"phase0_smoke","worst_case_usd":0.09,"label":"smoke voice session C (api key header, text output attempt)"}
+{"ts":"2026-12-07T12:09:05.985Z","type":"settle","id":"r_e207adb016b1","bucket":"phase0_smoke","usd":0.0066666667,"model":"grok-voice-3.0","units":{"seconds":1.83,"text_items":1},"note":"smoke voice session C","computed_usd":0.0066666667}

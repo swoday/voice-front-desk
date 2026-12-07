@@ -1,0 +1,31 @@
+{
+  "check": "token_expiry",
+  "requested_expiry_seconds": 10,
+  "client_secret": {
+    "status": 200,
+    "expires_at": 1796645233,
+    "error": null
+  },
+  "granted_lifetime_seconds": 9.6,
+  "turn1_before_expiry": {
+    "ok": true,
+    "at_s": 0.9
+  },
+  "still_open_after_expiry": true,
+  "seconds_past_expiry_at_check": 6,
+  "close_before_turn2": null,
+  "turn2_after_expiry": {
+    "ok": true,
+    "latency_ms": 785
+  },
+  "session_survived_expiry": true,
+  "seconds_open": 16.19,
+  "text_items_sent": 2,
+  "fresh_connect_with_expired_token": {
+    "connected": false,
+    "error": "connect refused: HTTP 401"
+  },
+  "cost": {
+    "duration_rule_usd": 0.0306666667
+  }
+}

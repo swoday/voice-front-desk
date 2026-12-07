@@ -1,0 +1,99 @@
+{
+  "model": "grok-4.3",
+  "checks": [
+    {
+      "name": "text_call",
+      "latency_ms": 3970,
+      "reply": "I can assist with studio bookings and inquiries.",
+      "usage": {
+        "prompt_tokens": 218,
+        "completion_tokens": 9,
+        "total_tokens": 498,
+        "prompt_tokens_details": {
+          "text_tokens": 218,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 271,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 8381000
+      },
+      "computed_usd": 0.0008381,
+      "measured_usd": 0.0008381,
+      "response_keys": [
+        "id",
+        "object",
+        "created",
+        "model",
+        "choices",
+        "usage",
+        "system_fingerprint",
+        "service_tier"
+      ]
+    },
+    {
+      "name": "function_round_trip",
+      "turn1_latency_ms": 2716,
+      "turn1_usage": {
+        "prompt_tokens": 319,
+        "completion_tokens": 13,
+        "total_tokens": 513,
+        "prompt_tokens_details": {
+          "text_tokens": 319,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 181,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 7493500
+      },
+      "turn1_computed_usd": 0.00074935,
+      "turn1_measured_usd": 0.00074935,
+      "tool_called": "get_studio_info",
+      "tool_args": "{\"topic\":\"opening_hours\"}",
+      "turn2_latency_ms": 1295,
+      "turn2_usage": {
+        "prompt_tokens": 541,
+        "completion_tokens": 10,
+        "total_tokens": 601,
+        "prompt_tokens_details": {
+          "text_tokens": 541,
+          "audio_tokens": 0,
+          "image_tokens": 0,
+          "cached_tokens": 128
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 50,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "num_sources_used": 0,
+        "cost_in_usd_ticks": 6918500
+      },
+      "turn2_computed_usd": 0.00069185,
+      "turn2_measured_usd": 0.00069185,
+      "final_reply": "We open at 08:00 on Saturday."
+    }
+  ],
+  "ledger_after": {
+    "spent": {
+      "phase0_smoke": 0.0022793
+    },
+    "reserved": {},
+    "spentTotal": 0.0022793,
+    "reservedTotal": 0
+  }
+}

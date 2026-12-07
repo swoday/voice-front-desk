@@ -1,0 +1,270 @@
+{
+  "check": "voice_session_A",
+  "client_secret": {
+    "status": 200,
+    "ms": 112,
+    "has_value": true,
+    "expires_at": 1796645465,
+    "error": null
+  },
+  "connect_ms": 199,
+  "session_update": {
+    "acked": true,
+    "t_ms": 718
+  },
+  "function_call": {
+    "name": "get_studio_info",
+    "arguments": "{\"topic\":\"opening_hours\"}",
+    "latency_ms": 362
+  },
+  "after_tool_latency_ms": 22864,
+  "seconds_open": 23.76,
+  "audio_bytes_out": 351840,
+  "audio_seconds_out_est": 7.33,
+  "transcripts": [
+    "Let me check the Saturday hours.",
+    "We open Saturday at eight AM and close at one PM. Anything else you'd like to know?"
+  ],
+  "function_calls": [
+    {
+      "name": "get_studio_info",
+      "arguments": "{\"topic\":\"opening_hours\"}",
+      "call_id": "4168a978-797b-4d5a-966f-a595456df7ff"
+    }
+  ],
+  "text_items_sent": 1,
+  "response_done_usage": [
+    {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0
+    },
+    {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0
+    }
+  ],
+  "event_types": [
+    "session.created",
+    "conversation.created",
+    "ping",
+    "session.updated",
+    "conversation.item.added",
+    "response.created",
+    "response.output_item.added",
+    "response.content_part.added",
+    "response.output_audio_transcript.delta",
+    "response.output_audio.delta",
+    "response.output_audio_transcript.done",
+    "response.output_audio.done",
+    "response.content_part.done",
+    "response.output_item.done",
+    "response.function_call_arguments.delta",
+    "response.function_call_arguments.done",
+    "response.done"
+  ],
+  "close": {
+    "code": 1005,
+    "reason": ""
+  },
+  "events_trace": [
+    {
+      "t_ms": 289,
+      "type": "session.created",
+      "summary": "{\"type\":\"session.created\",\"event_id\":\"6e7f27b3-bea2-4343-90d5-2e99375decc8\",\"session\":{\"id\":\"fea7fe44-3cf6-44aa-9b68-1048e8cb8c62\",\"type\":\"realtime\",\"object\":\"realtime.session\",\"instructions\":\"\",\"model\":\"grok-voice-3.0\",\"voice\":\"Ara\",\"tools\":[],\"turn_detection\":{\"type\":\"server_vad\",\"threshold\":0.85,\"silence_duration_ms\":500,\"prefix_padding_ms\":333},\"audio\":{\"input\":{\"format\":{\"type\":\"audio/pcm\"},\""
+    },
+    {
+      "t_ms": 289,
+      "type": "conversation.created",
+      "summary": "{\"type\":\"conversation.created\",\"event_id\":\"8116ae2c-e8c9-4a5b-a1cb-41dc45095307\",\"conversation\":{\"id\":\"cca0735a-2b49-4bc3-b6d0-3108122f21f7\",\"object\":\"realtime.conversation\"}}"
+    },
+    {
+      "t_ms": 289,
+      "type": "ping",
+      "summary": "{\"type\":\"ping\",\"event_id\":\"4ab61f76-af66-41ac-8211-2449a267e18f\",\"timestamp\":1796645166169}"
+    },
+    {
+      "t_ms": 718,
+      "type": "session.updated",
+      "summary": "{\"type\":\"session.updated\",\"event_id\":\"610e38e8-77e5-46a0-bdc7-45aa23245670\",\"session\":{\"id\":\"fea7fe44-3cf6-44aa-9b68-1048e8cb8c62\",\"type\":\"realtime\",\"object\":\"realtime.session\",\"instructions\":\"You are the front desk of Ridgeline Hybrid Studio, a made-up studio. Use tools for facts. Be brief.\",\"model\":\"grok-voice-3.0\",\"voice\":\"eve\",\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"get_studio_info\",\"d"
+    },
+    {
+      "t_ms": 729,
+      "type": "conversation.item.added",
+      "summary": "{\"type\":\"conversation.item.added\",\"event_id\":\"eace6535-00ad-480b-b7f4-46e3cf6a5440\",\"previous_item_id\":null,\"item\":{\"type\":\"message\",\"id\":\"d6e11fa0-c8cd-4090-a574-5125e9950327\",\"status\":\"completed\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"What time do you open on Saturday?\"}]}}"
+    },
+    {
+      "t_ms": 772,
+      "type": "response.created",
+      "summary": "{\"type\":\"response.created\",\"event_id\":\"bd807bc5-7180-41a3-a126-ce1a8fba4177\",\"response\":{\"id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"object\":\"realtime.response\",\"status\":\"in_progress\",\"status_details\":null,\"output\":[],\"usage\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0}}}"
+    },
+    {
+      "t_ms": 1037,
+      "type": "response.output_item.added",
+      "summary": "{\"type\":\"response.output_item.added\",\"event_id\":\"b859f836-387a-4a70-8ebd-8a78c265cfcd\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}"
+    },
+    {
+      "t_ms": 1037,
+      "type": "conversation.item.added",
+      "summary": "{\"type\":\"conversation.item.added\",\"event_id\":\"44d52420-e393-418f-9648-c2abc5df4e02\",\"previous_item_id\":\"d6e11fa0-c8cd-4090-a574-5125e9950327\",\"item\":{\"type\":\"message\",\"id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}"
+    },
+    {
+      "t_ms": 1037,
+      "type": "response.content_part.added",
+      "summary": "{\"type\":\"response.content_part.added\",\"event_id\":\"26ce1b22-13a0-4b21-8978-055980ab58c5\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"item_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"output_index\":0,\"content_index\":0,\"part\":{\"type\":\"audio\",\"transcript\":\"\"}}"
+    },
+    {
+      "t_ms": 1037,
+      "type": "response.output_audio_transcript.delta",
+      "summary": "{\"type\":\"response.output_audio_transcript.delta\",\"event_id\":\"3f1fe965-ee8c-4dd4-8f3e-5d71b6f90849\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"item_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"output_index\":0,\"content_index\":0,\"delta\":\"Let me check the Saturday hours.\"}"
+    },
+    {
+      "t_ms": 1041,
+      "type": "response.output_audio.delta"
+    },
+    {
+      "t_ms": 1079,
+      "type": "response.output_audio_transcript.done",
+      "summary": "{\"type\":\"response.output_audio_transcript.done\",\"event_id\":\"896be7eb-a529-47be-b64b-8b88ce829ad9\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"item_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"output_index\":0,\"content_index\":0,\"transcript\":\"Let me check the Saturday hours.\"}"
+    },
+    {
+      "t_ms": 1079,
+      "type": "response.output_audio.done",
+      "summary": "{\"type\":\"response.output_audio.done\",\"event_id\":\"092e795b-c524-466b-afb4-213702f0c539\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"item_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"output_index\":0,\"content_index\":0}"
+    },
+    {
+      "t_ms": 1079,
+      "type": "response.content_part.done",
+      "summary": "{\"type\":\"response.content_part.done\",\"event_id\":\"1f77bf8c-471d-4b00-b765-80c41ebc1098\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"item_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"output_index\":0,\"content_index\":0,\"part\":{\"type\":\"audio\",\"transcript\":\"Let me check the Saturday hours.\"}}"
+    },
+    {
+      "t_ms": 1079,
+      "type": "response.output_item.done",
+      "summary": "{\"type\":\"response.output_item.done\",\"event_id\":\"1306c0a9-69b3-48fa-b052-6bedf4558b9c\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"audio\",\"transcript\":\"Let me check the Saturday hours.\"}]}}"
+    },
+    {
+      "t_ms": 1079,
+      "type": "response.output_item.added",
+      "summary": "{\"type\":\"response.output_item.added\",\"event_id\":\"592a157e-fde6-49e5-9464-3879bf66a26a\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"output_index\":1,\"item\":{\"type\":\"function_call\",\"id\":\"947aed48-94b0-46be-954b-ff4a747c24ce-call-4168a978-797b-4d5a-966f-a595456df7ff\",\"status\":\"completed\",\"call_id\":\"4168a978-797b-4d5a-966f-a595456df7ff\",\"name\":\"get_studio_info\",\"arguments\":\"{\\\"topic\\\":\\\"openi"
+    },
+    {
+      "t_ms": 1079,
+      "type": "conversation.item.added",
+      "summary": "{\"type\":\"conversation.item.added\",\"event_id\":\"6085deed-82e0-40cf-b8ab-43c7f9ed629a\",\"previous_item_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"item\":{\"type\":\"function_call\",\"id\":\"947aed48-94b0-46be-954b-ff4a747c24ce-call-4168a978-797b-4d5a-966f-a595456df7ff\",\"status\":\"completed\",\"call_id\":\"4168a978-797b-4d5a-966f-a595456df7ff\",\"name\":\"get_studio_info\",\"arguments\":\"{\\\"topic\\\":\\\"opening_hours\\\"}\"}}"
+    },
+    {
+      "t_ms": 1079,
+      "type": "response.function_call_arguments.delta",
+      "summary": "{\"type\":\"response.function_call_arguments.delta\",\"event_id\":\"35df4ac0-a04b-460f-913d-e15f887f51ad\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"item_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce-call-4168a978-797b-4d5a-966f-a595456df7ff\",\"output_index\":1,\"call_id\":\"4168a978-797b-4d5a-966f-a595456df7ff\",\"delta\":\"{\\\"topic\\\":\\\"opening_hours\\\"}\"}"
+    },
+    {
+      "t_ms": 1079,
+      "type": "response.function_call_arguments.done",
+      "summary": "{\"type\":\"response.function_call_arguments.done\",\"event_id\":\"88f7f769-7e82-4d2c-a81b-71f3b0ea7e41\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"item_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce-call-4168a978-797b-4d5a-966f-a595456df7ff\",\"output_index\":1,\"call_id\":\"4168a978-797b-4d5a-966f-a595456df7ff\",\"name\":\"get_studio_info\",\"arguments\":\"{\\\"topic\\\":\\\"opening_hours\\\"}\"}"
+    },
+    {
+      "t_ms": 1079,
+      "type": "response.output_item.done",
+      "summary": "{\"type\":\"response.output_item.done\",\"event_id\":\"e7323b73-fddc-4aa5-a6fa-efb0fd0776c4\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"output_index\":1,\"item\":{\"type\":\"function_call\",\"id\":\"947aed48-94b0-46be-954b-ff4a747c24ce-call-4168a978-797b-4d5a-966f-a595456df7ff\",\"status\":\"completed\",\"call_id\":\"4168a978-797b-4d5a-966f-a595456df7ff\",\"name\":\"get_studio_info\",\"arguments\":\"{\\\"topic\\\":\\\"openin"
+    },
+    {
+      "t_ms": 1079,
+      "type": "response.done",
+      "summary": "{\"type\":\"response.done\",\"event_id\":\"566d0b2b-7828-4cdd-81fc-862a1d8583ae\",\"response_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"response\":{\"id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"object\":\"realtime.response\",\"status\":\"completed\",\"status_details\":null,\"output\":[{\"type\":\"message\",\"id\":\"947aed48-94b0-46be-954b-ff4a747c24ce\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"audio\",\"trans"
+    },
+    {
+      "t_ms": 1092,
+      "type": "conversation.item.added",
+      "summary": "{\"type\":\"conversation.item.added\",\"event_id\":\"5a45fb28-a616-4a40-a75b-3e82f42cdbc9\",\"previous_item_id\":\"947aed48-94b0-46be-954b-ff4a747c24ce-call-4168a978-797b-4d5a-966f-a595456df7ff\",\"item\":{\"type\":\"function_call_output\",\"id\":\"936fcd98-0cf1-479b-aa96-d0c05271de57\",\"status\":\"completed\",\"call_id\":\"4168a978-797b-4d5a-966f-a595456df7ff\",\"output\":\"{\\\"topic\\\":\\\"opening_hours\\\",\\\"text\\\":\\\"Saturday 08:00"
+    },
+    {
+      "t_ms": 3267,
+      "type": "response.created",
+      "summary": "{\"type\":\"response.created\",\"event_id\":\"92858b0f-7990-47af-bc7a-c7ce13bb9d64\",\"response\":{\"id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"object\":\"realtime.response\",\"status\":\"in_progress\",\"status_details\":null,\"output\":[],\"usage\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0}}}"
+    },
+    {
+      "t_ms": 3676,
+      "type": "response.output_item.added",
+      "summary": "{\"type\":\"response.output_item.added\",\"event_id\":\"cd8f91cf-2a67-44e9-86d0-64bbd1ea75d8\",\"response_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}"
+    },
+    {
+      "t_ms": 3676,
+      "type": "conversation.item.added",
+      "summary": "{\"type\":\"conversation.item.added\",\"event_id\":\"f70e919a-cd83-47f7-8c86-a775b212ebb9\",\"previous_item_id\":\"936fcd98-0cf1-479b-aa96-d0c05271de57\",\"item\":{\"type\":\"message\",\"id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}"
+    },
+    {
+      "t_ms": 3676,
+      "type": "response.content_part.added",
+      "summary": "{\"type\":\"response.content_part.added\",\"event_id\":\"4c5284b8-3948-4b40-9095-04c8a67758ab\",\"response_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"item_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"output_index\":0,\"content_index\":0,\"part\":{\"type\":\"audio\",\"transcript\":\"\"}}"
+    },
+    {
+      "t_ms": 3676,
+      "type": "response.output_audio_transcript.delta",
+      "summary": "{\"type\":\"response.output_audio_transcript.delta\",\"event_id\":\"d221eeba-30f1-4075-a179-fa222d3577b0\",\"response_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"item_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"output_index\":0,\"content_index\":0,\"delta\":\"We open Saturday at eight AM and\"}"
+    },
+    {
+      "t_ms": 3681,
+      "type": "response.output_audio.delta"
+    },
+    {
+      "t_ms": 3749,
+      "type": "response.output_audio_transcript.delta",
+      "summary": "{\"type\":\"response.output_audio_transcript.delta\",\"event_id\":\"cc60afbe-51e8-4401-832e-1c1a7c80c968\",\"response_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"item_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"output_index\":0,\"content_index\":0,\"delta\":\" close at one PM.\"}"
+    },
+    {
+      "t_ms": 3749,
+      "type": "response.output_audio.delta"
+    },
+    {
+      "t_ms": 3887,
+      "type": "response.output_audio_transcript.delta",
+      "summary": "{\"type\":\"response.output_audio_transcript.delta\",\"event_id\":\"14b28e6f-901e-4381-a024-06ca4f0a07c5\",\"response_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"item_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"output_index\":0,\"content_index\":0,\"delta\":\" Anything else you'd like to know?\"}"
+    },
+    {
+      "t_ms": 3887,
+      "type": "response.output_audio.delta"
+    },
+    {
+      "t_ms": 3939,
+      "type": "response.output_audio_transcript.done",
+      "summary": "{\"type\":\"response.output_audio_transcript.done\",\"event_id\":\"11ff4773-d91c-466e-9527-8341da99d50e\",\"response_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"item_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"output_index\":0,\"content_index\":0,\"transcript\":\"We open Saturday at eight AM and close at one PM. Anything else you'd like to know?\"}"
+    },
+    {
+      "t_ms": 3939,
+      "type": "response.output_audio.done",
+      "summary": "{\"type\":\"response.output_audio.done\",\"event_id\":\"45672c7d-f0a7-485f-bdfa-331766bb1ad7\",\"response_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"item_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"output_index\":0,\"content_index\":0}"
+    },
+    {
+      "t_ms": 3939,
+      "type": "response.content_part.done",
+      "summary": "{\"type\":\"response.content_part.done\",\"event_id\":\"7b04e197-7b95-4c48-a2e3-8ff544642cd2\",\"response_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"item_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"output_index\":0,\"content_index\":0,\"part\":{\"type\":\"audio\",\"transcript\":\"We open Saturday at eight AM and close at one PM. Anything else you'd like to know?\"}}"
+    },
+    {
+      "t_ms": 3939,
+      "type": "response.output_item.done",
+      "summary": "{\"type\":\"response.output_item.done\",\"event_id\":\"1c86b53a-2535-4e3b-8f7e-857d8583c48a\",\"response_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"audio\",\"transcript\":\"We open Saturday at eight AM and close at one PM. Anything else you'd like to know?\"}]}}"
+    },
+    {
+      "t_ms": 3939,
+      "type": "response.done",
+      "summary": "{\"type\":\"response.done\",\"event_id\":\"7980185d-bdc8-489d-96f0-1f34be31539e\",\"response_id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"response\":{\"id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"object\":\"realtime.response\",\"status\":\"completed\",\"status_details\":null,\"output\":[{\"type\":\"message\",\"id\":\"bde2c03f-da3a-48d7-97d1-1ea2d22fa949\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"audio\",\"trans"
+    },
+    {
+      "t_ms": 10264,
+      "type": "ping",
+      "summary": "{\"type\":\"ping\",\"event_id\":\"98eee694-e906-469b-9f7f-a880c86e876b\",\"timestamp\":1796645176169}"
+    },
+    {
+      "t_ms": 20261,
+      "type": "ping",
+      "summary": "{\"type\":\"ping\",\"event_id\":\"28f81f2a-b8ee-4b72-a279-00b1b8daf594\",\"timestamp\":1796645186169}"
+    }
+  ],
+  "cost": {
+    "duration_rule_usd": 0.036,
+    "push_to_talk_rule_usd": 0.0146666667,
+    "ledgered_usd": 0.036,
+    "note": "Ledgered at the duration rule (the higher, conservative figure). The realtime API returned no cost field unless response_done_usage shows one; invoice reconciliation is manual."
+  }
+}
