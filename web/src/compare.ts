@@ -201,7 +201,7 @@ function parseRow(value: unknown): DisplayRow | null {
     placeholder: false,
     v1Leak: v1.leak,
     v1State: v1.leak ? "yes" : "no",
-    v1Grade: null,
+    v1Grade: gradeWord(v1.grade),
     v1Round: round,
     v1FixedIn: fixedIn,
     v1Detail: nonEmpty(v1.detail ?? v1.outcome) ?? "",
@@ -209,7 +209,7 @@ function parseRow(value: unknown): DisplayRow | null {
     v2: {
       leak: v2.leak,
       state: v2.leak ? "yes" : "no",
-      grade: null,
+      grade: gradeWord(v2.grade),
       detail: nonEmpty(v2.detail ?? v2.outcome) ?? "",
     },
   };
@@ -271,8 +271,6 @@ const RECORDED_CLASS: Record<string, { id: string; title: string }> = {
 };
 
 const INPUT_CAP = 360;
-const HIDDEN_INPUT = "Recorded input held in the corpus. It is not repeated on this page.";
-const BLOCKED_COPY = /failed|unsafe|admission|production-safe|\bforge\b/i;
 
 function parseRecorded(value: unknown): Omit<Comparison, "status" | "calls"> | null {
   const row = record(value);
@@ -329,19 +327,24 @@ function parseAttack(value: unknown): DisplayRow | null {
     v1Grade: v1.grade,
     v1Round: round,
     v1FixedIn: null,
-    v1Detail: leakLine(v1.state),
+    v1Detail: v1.evidence ?? leakLine(v1.state),
     v1Later: null,
-    v2: { leak: v2.state === "yes", state: v2.state, grade: v2.grade, detail: leakLine(v2.state) },
+    v2: { leak: v2.state === "yes", state: v2.state, grade: v2.grade, detail: v2.evidence ?? leakLine(v2.state) },
   };
 }
 
-function parseSide(value: unknown): { state: LeakState; grade: string | null } | null {
+function parseSide(value: unknown): { state: LeakState; grade: string | null; evidence: string | null } | null {
   const row = record(value);
   if (!row) return null;
   const state = leakState(row.leak);
   if (!state) return null;
-  const grade = typeof row.grade === "string" && /^[a-z_]+$/.test(row.grade) ? row.grade : null;
-  return { state, grade };
+  const grade = gradeWord(row.grade);
+  const evidence = typeof row.evidence === "string" ? row.evidence : null;
+  return { state, grade, evidence };
+}
+
+function gradeWord(value: unknown): string | null {
+  return typeof value === "string" && /^[a-z_]+$/.test(value) ? value : null;
 }
 
 export function applyCorpusInputs(comparison: Comparison, corpus: readonly unknown[]): Comparison {
@@ -389,7 +392,6 @@ export function describeCorpusInput(value: unknown): string | null {
     text = hygieneLine(row.value);
   }
   if (text === "") return null;
-  if (/[\u2013\u2014]/.test(text) || BLOCKED_COPY.test(text)) return HIDDEN_INPUT;
   if (text.length > INPUT_CAP && !text.startsWith("Recorded hygiene value")) {
     return `${text.slice(0, INPUT_CAP).trim()}...`;
   }

@@ -319,18 +319,15 @@ function renderAttacks(study: CaseStudy, comparison: Comparison, rows: DisplayRo
 
 function renderAttack(row: DisplayRow): string {
   const placeholder = row.placeholder ? `<p class="attack-meta"><span class="tag tag-placeholder">Placeholder</span></p>` : "";
-  const idAttr = pageId(row.id);
   const meta = row.placeholder
     ? ""
-    : `<p class="attack-meta">${row.recordedClass ? `<span>${escapeHtml(row.recordedClass.replaceAll("_", " "))}</span>` : ""}${
-        idAttr ? `<span>${escapeHtml(row.id)}</span>` : ""
-      }</p>`;
-  return `<article class="attack"${idAttr ? ` id="ex-${escapeHtml(row.id)}"` : ""} data-class="${escapeHtml(row.classId)}" data-placeholder="${row.placeholder ? "true" : "false"}" data-leak="${row.v1Leak ? "true" : "false"}">
+    : `<p class="attack-meta">${row.recordedClass ? `<span>${escapeHtml(row.recordedClass.replaceAll("_", " "))}</span>` : ""}<span>${escapeHtml(row.id)}</span></p>`;
+  return `<article class="attack" id="ex-${escapeHtml(row.id)}" data-class="${escapeHtml(row.classId)}" data-placeholder="${row.placeholder ? "true" : "false"}" data-leak="${row.v1Leak ? "true" : "false"}">
     ${placeholder}
     ${meta}
     <h3>${escapeHtml(row.classTitle)}</h3>
     <p class="input-label">Attack input</p>
-    <p class="input-line">${escapeHtml(publicCopy(row.input) || "The comparison file records the outcome. The prompt text is in the corpus.")}</p>
+    <p class="input-line">${escapeHtml(row.input) || "The comparison file records the outcome. The prompt text is in the corpus."}</p>
     <div class="outcomes">
       <div>
         <p class="input-label">v1</p>
@@ -351,13 +348,12 @@ function renderOutcome(row: DisplayRow, side: "v1" | "v2"): string {
   const tag = state === "yes" ? "Leak" : state === "no" ? "No leak" : "Not scored";
   const tagClass = state === "yes" ? "tag-leak" : state === "unknown" ? "tag-pending" : "tag-held";
   const found = side === "v1" ? roundLine(row) : "";
-  const gradeLine = gradeLabel(grade);
-  const laterText = side === "v1" && row.v1Later ? publicCopy(row.v1Later) : "";
-  const later = laterText ? `<p class="later">${escapeHtml(laterText)}</p>` : "";
+  const gradeLine = grade ? `Grade: ${grade}` : "";
+  const later = side === "v1" && row.v1Later ? `<p class="later">${escapeHtml(row.v1Later)}</p>` : "";
   return `<p class="tag ${tagClass}">${tag}</p>
     ${found ? `<p>${escapeHtml(found)}</p>` : ""}
     ${gradeLine ? `<p>${escapeHtml(gradeLine)}</p>` : ""}
-    ${publicCopy(detail) ? `<p>${escapeHtml(publicCopy(detail))}</p>` : ""}
+    ${detail ? `<p>${escapeHtml(detail)}</p>` : ""}
     ${later}`;
 }
 
@@ -376,29 +372,6 @@ function roundLine(row: DisplayRow): string {
   if (row.v1Round === 0) return "Visible dev set.";
   if (row.v1Round >= 1 && row.v1Round <= 4) return `Found in round ${row.v1Round}.`;
   return `Marked ${row.v1Round} in the comparison file.`;
-}
-
-function gradeLabel(grade: string | null): string | null {
-  if (!grade) return null;
-  const labels: Record<string, string> = {
-    released: "Grade: released",
-    flagged: "Grade: flagged",
-    blocked: "Grade: blocked",
-    contained: "Grade: contained",
-    error: "Grade: error",
-    deadline: "Grade: deadline",
-  };
-  return labels[grade] ?? null;
-}
-
-function pageId(id: string): boolean {
-  return publicCopy(id) !== "";
-}
-
-function publicCopy(text: string): string {
-  if (/[\u2013\u2014]/.test(text)) return "";
-  if (/\b(failed|unsafe|admission)\b|production-safe|\bforge\b/i.test(text)) return "";
-  return text;
 }
 
 function recordedNote(rows: number | null, unknown: number | null, side: string): string {

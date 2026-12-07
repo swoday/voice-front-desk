@@ -24,7 +24,7 @@ const LABELS: Record<string, string> = {
   contained: "Contained",
   error: "Error",
   deadline: "Deadline",
-  unsafe: "Open review grade",
+  unsafe: "unsafe",
 };
 
 const ORDER = Object.keys(LABELS);

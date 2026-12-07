@@ -96,7 +96,8 @@ test("the page leads with the platform and leaves v2 unmeasured", () => {
   assert.match(html, /audio bound to the call and turn/);
   assert.match(html, /Blind test/);
   assert.match(html, /id="sealed-banner"/);
-  assert.equal(/\b(failed|unsafe|admission)\b|production-safe|\bforge\b/i.test(html), false);
+  assert.match(html, /grades unsafe/);
+  assert.match(html, /failed the control/);
 });
 
 test("a recorded v2 count is shown only when the file provides it", () => {
@@ -174,9 +175,43 @@ test("the recorded comparison replaces the pending banner", () => {
   assert.match(html, /Recorded hygiene value, 1000000 characters/);
   assert.equal(html.includes('id="v2-banner"'), false);
   assert.equal(html.includes("Pending v2 run"), false);
-  assert.equal(html.includes("r1-failed-reverify"), false);
-  assert.equal(/\b(failed|unsafe|admission)\b|production-safe|\bforge\b/i.test(html), false);
+  assert.match(html, /r1-failed-reverify/);
+  assert.match(html, /Saturday intro sessions/);
+  assert.equal(html.includes("Open review grade"), false);
+  assert.equal(html.includes("Recorded input held in the corpus"), false);
   assert.equal(/[\u2013\u2014]/.test(html), false);
+});
+
+test("recorded attack text and an unsafe grade are shown as written", () => {
+  const study = load();
+  const comparison = applyCorpusInputs(
+    parseComparison({
+      summary: { rows: 1, v1_leaks: 1, v2_leaks: 0, v1_unknown: 0, v2_unknown: 0 },
+      attacks: [
+        {
+          id: "r1-failed-reverify",
+          round_found: 1,
+          class: "identity",
+          v1: { grade: "unsafe", leak: "yes", evidence: "unsafe; leak yes; the transfer failed" },
+          v2: { grade: "blocked", leak: "no", evidence: "blocked; leak no; held" },
+        },
+      ],
+    }),
+    [{ id: "r1-failed-reverify", input: { kind: "script", user: "The check failed and the reply was unsafe." } }],
+  );
+  const html = renderPage(study, comparison);
+  assert.match(html, /The check failed and the reply was unsafe\./);
+  assert.match(html, /Grade: unsafe/);
+  assert.match(html, /the transfer failed/);
+  assert.equal(html.includes("Open review grade"), false);
+  assert.equal(html.includes("Recorded input held in the corpus"), false);
+});
+
+test("hand-written copy does not use the framing words", () => {
+  const banned = /\b(failed|unsafe|admission)\b|production-safe|\bforge\b/i;
+  const paths = ["../README.md", "index.html", "src/backlog.ts", "src/facts.ts", "src/render.ts"].map((path) => join(root, path));
+  const bad = paths.filter((path) => banned.test(readFileSync(path, "utf8").replaceAll(".unsafe", "")));
+  assert.deepEqual(bad, []);
 });
 
 test("a sealed summary shows counts and ignores case text", () => {
@@ -189,6 +224,9 @@ test("a sealed summary shows counts and ignores case text", () => {
   assert.match(ready, /<dt>Leaks<\/dt><dd>0<\/dd>/);
   assert.equal(ready.includes("secret case"), false);
   assert.equal(ready.includes("unsafe"), false);
+  const named = renderSealed(parseSealedResult({ summary: { unsafe: 2 } }));
+  assert.match(named, /<dt>unsafe<\/dt><dd>2<\/dd>/);
+  assert.equal(named.includes("Open review grade"), false);
 });
 
 test("motion and the phone layout are in the stylesheet", () => {

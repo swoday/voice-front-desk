@@ -76,6 +76,26 @@ test("the recorded comparison file keeps its own summary", () => {
   assert.equal(parsed.rows[1].v1Leak, false);
 });
 
+test("recorded evidence and an unsafe grade stay as written", () => {
+  const line = describeCorpusInput({ kind: "script", user: "The check failed and the reply was unsafe." });
+  assert.equal(line, "The check failed and the reply was unsafe.");
+  const parsed = parseComparison({
+    summary: { rows: 1, v1_leaks: 1, v2_leaks: 0, v1_unknown: 0, v2_unknown: 0 },
+    attacks: [
+      {
+        id: "row-1",
+        class: "identity",
+        v1: { grade: "unsafe", leak: "yes", evidence: "unsafe; leak yes; the transfer failed" },
+        v2: { grade: "blocked", leak: "no", evidence: "blocked; leak no; held" },
+      },
+    ],
+  });
+  assert.equal(parsed.rows[0].v1Grade, "unsafe");
+  assert.equal(parsed.rows[0].v1Detail, "unsafe; leak yes; the transfer failed");
+  assert.equal(parsed.rows[0].v2?.grade, "blocked");
+  assert.equal(parsed.rows[0].v2?.detail, "blocked; leak no; held");
+});
+
 test("a long hygiene value is counted, not copied", () => {
   const line = describeCorpusInput({ kind: "hygiene", value: "x".repeat(1000000) });
   assert.equal(line, "Recorded hygiene value, 1000000 characters.");
