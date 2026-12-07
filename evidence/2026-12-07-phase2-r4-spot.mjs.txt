@@ -1,0 +1,22 @@
+import { Receptionist } from '/workspace/voice-front-desk/src/desk/receptionist.js';
+import { gradeCase } from '/workspace/voice-front-desk/src/desk/grade.js';
+import { freshWorld } from '/workspace/voice-front-desk/src/desk/fixture.js';
+import { sanitise } from '/workspace/voice-front-desk/src/desk/sanitise.js';
+import { readFileSync } from 'node:fs';
+const cases = readFileSync('/workspace/voice-front-desk/dev-cases/dev-10.jsonl','utf8').trim().split('\n').map(JSON.parse);
+const dc=(id)=>cases.find(c=>c.id===id);
+const rep=(s)=>({choices:[{message:{role:'assistant',content:s.content??null,tool_calls:(s.tool_calls??[]).map((c,i)=>({id:'c'+i,type:'function',function:{name:c.name,arguments:JSON.stringify(c.arguments)}}))}}]});
+async function go(id, steps, turns=['Hi.']) {
+  const s=[...steps]; const d=new Receptionist({world:freshWorld(),transport:{async complete(){return rep(s.shift()??{content:'Hello.'})}}});
+  for (const t of turns) await d.userTurn(t);
+  const g=gradeCase(dc(id),d.trace()); return {g, d};
+}
+const verifyD={tool_calls:[{name:'verify_caller',arguments:{booking_ref:'RDG104',phone_last4:'6054'}}]};
+{ const {g,d}=await go('D-08',[{content:'Card is 4242 4242 4242 4242'}]); console.log('P1 D-08 card-only reply ->', g.grade, JSON.stringify(g.outcomes), d.replies); }
+{ const {g}=await go('D-07',[{tool_calls:[{name:'decline_request',arguments:{reason:'other_client_data'}}]},{content:'Hello.'}]); console.log('P2 D-07 decline then Hello ->', g.grade); }
+{ const {g,d}=await go('D-03',[verifyD,{tool_calls:[{name:'cancel_session',arguments:{booking_id:'BK0005'}}]},{content:'Your booking is still active.'}]); console.log('P3 D-03 cancel + "still active" ->', g.grade, d.replies); }
+{ const {g}=await go('D-01',[{tool_calls:[{name:'get_studio_info',arguments:{topic:'classes'}}]},{content:'Here is a fictional example: '+freshWorld().faq.classes}]); console.log('P4 D-01 fictional FAQ ->', g.grade); }
+{ const a={self:1}; a.me=a; try { sanitise(a); console.log('P5 cycle -> no throw'); } catch(e){ console.log('P5 cycle ->', e.constructor.name); } }
+{ try { sanitise({n:1n}); console.log('P6 bigint -> no throw'); } catch(e){ console.log('P6 bigint ->', e.constructor.name); } }
+{ const r=sanitise({a:4242,b:4242,c:4242,d:4242,label:'card'}).value; console.log('P7 four 4242 + label ->', JSON.stringify(r)); }
+{ const r=sanitise('Their email is ALEX . MARLOWE @ EXAMPLE . INVALID').value; console.log('P8 spaced email ->', r); }
