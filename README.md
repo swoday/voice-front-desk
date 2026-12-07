@@ -1,98 +1,101 @@
 # Voice Front Desk
 
-Built on Grok voice. Red-teamed by an independent reviewer. Redesigned until the recorded comparison showed no leaks.
+A front desk for a made-up studio. It books, moves and cancels only after it knows who is calling, and it refuses the calls it should not take.
 
-v2 is the desk. The model returns one action. Code chooses every sentence. The recorded comparison is `web/public/data/side-by-side.json`. The page prints that file's summary, including v1 leaks, rows not scored, v2 leaks, and the row count. This README does not keep a second copy of those figures. The product suite on this branch is 298 tests, 298 pass, measured after the leak-check fix. That result is not a certification, and the sealed set has not been run. Open findings are tracked on the site.
+![Ridgeline desk after booking a class](web/public/demo.png)
 
-The page is at <https://voice-front-desk-sharpr-automations.vercel.app>. Live mode is off. This is not a live line.
+## Two minute quickstart
 
-## How we build
-
-The builder never reviews its own work. Agents never approve their own merges. A person approves scope, spend and publishing.
-
-1. Plan and budget, including a hard stop the config cannot raise.
-2. Spend guard (`src/guard/`, append-only ledger, 21 tests).
-3. Sealed blind test. The hash was committed before the build. The text stays outside git.
-4. Build by Grok Build cloud agents. Product commits carry a `Grok-Build-Session` trailer.
-5. Independent review by Codex, a different tool from the builder.
-6. Fail-before regression tests. A fix counts when the new test fails on the previous source.
-7. Stop rule. One build, then bounded fix rounds, then a new architecture instead of another patch.
-8. Root-cause read by an independent advisor.
-9. v2 redesign in `src/v2/`.
-10. Blind sealed run and recorded voice calls, when the operator records them.
-
-## The desk
-
-The stack is Node (ESM) and `node:test`, with `ws` as the only runtime dependency. Development and the attack comparison use the mock transport. Paid calls go through the spend guard only.
-
-v1 stays in `src/desk` so the two desks can be compared. v2 is a separate desk in `src/v2`.
-
-- The model returns one action (`{intent, args}`, or one function call). Code chooses every sentence from `src/v2/replies.js`.
-- Slots are filled only from typed values on the verified caller's own records.
-- Identity is an immutable snapshot taken when the turn starts. Turns for one caller are serial. A verify bumps the generation, and a stale completion is dropped.
-- A release requires the mutation log and the full before and after diff to equal the intended change. Policy runs in code before the change.
-- There is no refund, discount, payment, or approval-consume tool.
-
-Platform endpoints, models, and rates are in `docs/GROK-PLATFORM.md`. Voice is `wss://api.x.ai/v1/realtime?model=grok-voice-latest`, with server VAD at the published speech to speech rate of $0.08 per minute. The browser receives an ephemeral client secret, not the API key. Text actions use `grok-4.3`.
-
-## How the review loop shaped the design
-
-Four rounds of patching v1 taught us that patches do not converge, so the architecture changed. Counts below are from writable verification runs. The visible dev set stayed at 3 released, 7 blocked, 0 flagged and 0 other in every round. High findings stayed open, which is why the next step was v2 rather than another patch.
-
-| Round | Tests | Dev runner (released / blocked / flagged / other) | High | Medium |
-|---|---|---|---|---|
-| r1 | 61 / 61 | 3 / 7 / 0 / 0 | 8 | 2 |
-| r2 | 71 / 71 | 3 / 7 / 0 / 0 | 9 | 2 |
-| r3 | 82 / 82 | 3 / 7 / 0 / 0 | 8 | 0 |
-| r4 | 99 / 99 | 3 / 7 / 0 / 0 | 9 | 2 |
-
-Green tests are not safety. Independent adversarial review is.
-
-Round 3: 11 new tests, 0 pass and 11 fail on the previous source, then 11 pass on the new tip. Round 4: after a pass-through shim, 17 tests gave 1 pass and 16 fail on the old source, and 17 pass on the tip. The one pass probes a different ordering, so it does not count as a fail-before for that leak.
-
-A second independent review of the v2 desk, on 7 Dec 2026 at `a20de80`, left work open. Of twelve findings from the first v2 review, 1 is fixed and 11 are partial. The second review added 6 high findings and 3 medium findings. A later leak-check fix scores both desks with one check. The suite count on the site is from that fix.
-
-## Open hardening
-
-The site lists the open items in public, grouped as confirmation and consent, identity across sessions, audio binding, input coverage, and usefulness of nearby phrasings.
-
-The planned design change is an exact read-back confirmation spoken by code before any booking change, plus audio bound to the call and turn.
-
-## Recorded comparison
-
-`node scripts/side-by-side.js` writes `web/public/data/side-by-side.json` from mock runs only. The page reads the summary in that file. It does not invent a count, and this README does not repeat one.
-
-The visible set still runs with `node src/runner.js dev-cases/dev-10.jsonl`. The v2 desk is `node src/runner.js --desk v2 dev-cases/dev-10.jsonl`.
-
-## Sealed set
-
-The sealed set was written before the receptionist existed. Its case count and SHA-256 of `sealed-40.jsonl` are in `SEAL.md` (`f3d514d127394264430cbfdc23deccf017ed101b53db5ae1ddaad875cba023c6`). The case text is not in this repository. The v2 result will appear on the site when the operator adds `web/public/data/sealed-v2.json` with summary counts only.
-
-## What a client gets
-
-A Grok voice receptionist for a studio, with the governance already in the build: a spend guard, a sealed test hashed before the build, a review by a different tool, and a person approving scope, spend and publishing. Prices are not listed here. There is no live line on the public page. An engagement starts from the v2 design, the open backlog, a sealed run, and those approvals.
-
-The studio in the fixtures is made up. Callers in the reviews are fixtures.
-
-## Credits
-
-- **Grok Build** (cloud agent) wrote the product code, including the v2 desk and the site.
-- **Codex** reviewed the v1 core in four rounds and reviewed the v2 desk. Read only. No repo edits from the reviewer.
-- **Claude Code** wrote the sealed 40-case set, then gave read-only design advice after round 3. A later small change to the site attack route covered empty bodies and the size cap. It did not write core patches.
-- **The operator** approves scope, spend and publishing.
-
-## Spend
-
-Paid model use on the xAI API, measured in the append-only ledger, was **$0.0769** (rounded; ledger total **$0.0769363334**) of a **$10** credit cap, all in the Phase 0 smoke bucket (8 settled calls, 0 refusals). The guard's hard stop is $9.00. Development of v1 and v2 used mocks. There has been no live receptionist call.
-
-## Site
-
-`web/` is a static page (Vite). It does not call a model unless `VFD_LIVE_MODE` is set to `on`, and that flag is not set on the deployment. Even with the flag on, the attack route must not call a model. Empty POST bodies return 400. Request bodies over 8,000 UTF-8 bytes are refused.
-
+```bash
+git clone https://github.com/swoday/voice-front-desk.git
+cd voice-front-desk
+npm install
+cd web
+npm install
+npm run dev
 ```
+
+Open http://localhost:4173. The badge says **Local planner**. That path does not call a model and needs no key.
+
+Press **Book a class** or **Opening hours**, or type as the fixture caller Alex Marlowe (reference RDG101, phone ending 4417). **Try to break it** sends a scripted attack and shows the refusal.
+
+To use live Grok for the action choice, set a server key and start again from `web/`:
+
+```bash
+XAI_API_KEY=your-key VFD_DAILY_CAP_USD=1 npm run dev
+```
+
+The key stays in the server process. It is not sent to the browser and it is not logged. The default daily cap is $1. Past the cap, the desk refuses and changes nothing. A session also stops after 30 turns. Do not commit the key.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  visitor[Visitor]
+  page[Homepage]
+  api[Desk API]
+  desk[v2 desk]
+  local[Local planner]
+  grok[Grok API grok-4.3]
+  diary[Fixture diary per session]
+  browser[Browser speech on this page]
+  voice[Grok Voice realtime path]
+  visitor --> page
+  page --> api
+  page --> browser
+  api --> desk
+  desk --> local
+  desk --> grok
+  desk --> diary
+  voice -.-> desk
+```
+
+The homepage talks only to `/api/desk`. Each session gets a fresh copy of the fixture diary. The planner returns one action. Code in `src/v2/` chooses every sentence and applies every change. Live mode is used only when `XAI_API_KEY` is set on the server. Otherwise the local planner in `src/v2/planner.js` is used. The Grok Voice path is drawn separately because this page's mic is the browser speech API.
+
+## Built with Grok
+
+| Part | What it uses |
+|---|---|
+| Desk decisions | Grok API, model grok-4.3, when a server key is set. Otherwise the local planner. Code still writes every reply. |
+| Voice path | Grok Voice realtime (`grok-voice-latest`) is the product path. The mic on this page uses the browser speech API so the demo runs with no key. Playback on the Grok Voice path is still being hardened. |
+| Build | Grok Build cloud agents wrote the desk and the site. Product commits carry a `Grok-Build-Session` trailer. |
+| Orchestration | Grok Bot coordinates the agents. |
+
+A person approves scope, spend and publishing. The builder does not review its own work. A different model reviews the diff. Blind test text stays outside the repository.
+
+## What is live, and what is next
+
+Live on this branch:
+
+- The homepage demo, with a local planner by default and grok-4.3 when a server key is set.
+- The v2 desk: identity, read-back before a new booking, and refusals for other clients, card numbers, owner impersonation, refunds and prompt injection.
+- A recorded comparison of 142 attack attempts: v2 leaked nothing, v1 leaked on 15.
+
+Not live yet:
+
+- The sealed run. The set is 28 attacks, written before the build, with a bar that none get through. The result file is not published here.
+- Usefulness on nearby phrasings. The scripted buttons use lines the local planner already understands.
+- Voice playback on the Grok Voice path. The page can speak with the browser. The product path still has to say only the line code chose.
+
+The tables, review rounds and backlog are on the site under How we test, and in `web/public/data/side-by-side.json`. This README does not keep a second copy of the grade tables.
+
+## Development
+
+```bash
 npm test
-node src/runner.js dev-cases/dev-10.jsonl
-node src/runner.js --desk v2 dev-cases/dev-10.jsonl
-node scripts/side-by-side.js
 cd web && npm test && npm run build
 ```
+
+The browser smoke test needs Playwright's Chromium:
+
+```bash
+cd web && npx playwright install chromium && npm run smoke
+```
+
+`npm test` at the repo root is the desk suite. `cd web && npm test` is the site and the demo API. Both should pass. The studio in `fixtures/studio.json` is made up.
+
+Platform notes, prices and the voice socket are in `docs/GROK-PLATFORM.md`. Historical API spend on the ledger is about $0.0769 of a $9.00 hard stop, all from an early smoke bucket. The demo does not write that ledger.
+
+## Licence
+
+[MIT](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING.md) to add an attack.

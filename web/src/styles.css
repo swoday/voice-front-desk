@@ -695,6 +695,18 @@ td, tbody th { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size:
   .top { background: var(--bg); }
 }
 
+.try-banner {
+  margin: 0;
+  padding: 0.55rem 1.5rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.try-banner a {
+  color: inherit;
+}
+
 @media print {
   body { background: white; color: black; }
   .top { position: static; background: white; }

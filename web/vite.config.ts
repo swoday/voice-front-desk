@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { createDemo, writeNode } from "./src/demo-server.js";
 import { applyCorpusInputs, parseComparison, pendingComparison } from "./src/compare.ts";
 import { resolvePlatformCards } from "./src/platform.ts";
 import { parseSealedResult, pendingSealed } from "./src/sealed.ts";
@@ -53,6 +55,22 @@ function loadPage(): string {
 }
 
 function sitePlugin(): Plugin {
+  const demo = createDemo({ env: process.env });
+  const desk = (
+    req: { url?: string },
+    res: { statusCode: number; setHeader: (name: string, value: string) => void; end: (body: string) => void },
+    next: () => void,
+  ) => {
+    const url = req.url?.split("?")[0];
+    if (url === "/how-we-test") {
+      req.url = "/how-we-test/";
+    }
+    if (url !== "/api/desk") {
+      next();
+      return;
+    }
+    void writeNode(demo, req, res);
+  };
   const attack = (
     req: {
       url?: string;
@@ -115,9 +133,11 @@ function sitePlugin(): Plugin {
       return html.replace("<!--PAGE-->", loadPage());
     },
     configureServer(server) {
+      server.middlewares.use(desk);
       server.middlewares.use(attack);
     },
     configurePreviewServer(server) {
+      server.middlewares.use(desk);
       server.middlewares.use(attack);
     },
   };
@@ -125,6 +145,14 @@ function sitePlugin(): Plugin {
 
 export default defineConfig({
   plugins: [sitePlugin()],
-  preview: { port: 4173, strictPort: true },
-  server: { port: 4173, strictPort: true },
+  build: {
+    rollupOptions: {
+      input: {
+        main: resolve(root, "index.html"),
+        how: resolve(root, "how-we-test/index.html"),
+      },
+    },
+  },
+  preview: { port: 4173, strictPort: true, host: true },
+  server: { port: 4173, strictPort: true, host: true },
 });
