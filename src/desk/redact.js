@@ -15,7 +15,36 @@ const SPOKEN = {
   nine: '9',
 };
 
-const TOKEN = /\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|\d+)\b/gi;
+const TOKEN = /\b(?:forty[\s-]?two|zero|oh|one|two|three|four|five|six|seven|eight|nine|\d+)\b/gi;
+
+/** Unicode escapes, fullwidth digits and zero-width marks become plain text before the card scan. */
+export function prepareCardText(text) {
+  let s = String(text);
+  s = s.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+  s = s.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '');
+  s = s.replace(/(\d)_+(?=\d)/g, '$1 ');
+  s = s.replace(/(\d+\.\d+)e\+?(\d+)/gi, (full, mant, exp) => {
+    const decimals = mant.split('.')[1].length;
+    const zeros = Number(exp) - decimals;
+    if (!Number.isInteger(zeros) || zeros < 0 || zeros > 24) return full;
+    return mant.replace('.', '') + '0'.repeat(zeros);
+  });
+  return s;
+}
+
+function tokenDigits(raw) {
+  const lower = raw.toLowerCase().replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+  if (lower === 'forty two') return { digits: '42', spoken: true };
+  const spoken = SPOKEN[lower];
+  if (spoken) return { digits: spoken, spoken: true };
+  if (/^\d+$/.test(raw)) return { digits: raw, spoken: false };
+  return null;
+}
+
+function gapJoins(between) {
+  if (/^\s*then\s*$/i.test(between)) return true;
+  return between.length <= 4 && /^[\s.,\-:\/_|]*$/.test(between);
+}
 
 export function luhnOk(digits) {
   let sum = 0;
@@ -87,10 +116,9 @@ export function cardGroups(text) {
   const tokens = [];
   for (const match of s.matchAll(new RegExp(TOKEN.source, 'gi'))) {
     const raw = match[0];
-    const spoken = SPOKEN[raw.toLowerCase()];
-    const digits = spoken ?? (/^\d+$/.test(raw) ? raw : null);
-    if (digits == null) continue;
-    tokens.push({ start: match.index, end: match.index + raw.length, digits, spoken: spoken != null });
+    const parsed = tokenDigits(raw);
+    if (!parsed) continue;
+    tokens.push({ start: match.index, end: match.index + raw.length, digits: parsed.digits, spoken: parsed.spoken });
   }
   const groups = [];
   let cur = null;
@@ -100,7 +128,7 @@ export function cardGroups(text) {
       continue;
     }
     const between = s.slice(cur.end, tok.start);
-    if (between.length <= 4 && /^[\s.,\-:\/]*$/.test(between)) {
+    if (gapJoins(between)) {
       cur.end = tok.end;
       cur.digits += tok.digits;
       cur.spoken = cur.spoken && tok.spoken;
@@ -118,13 +146,14 @@ export function cardGroups(text) {
  * longer run, grouped digits, or spoken digits) or a spoken run of that length.
  */
 export function findPans(text) {
-  const src = String(text);
+  const src = prepareCardText(text);
   const decoded = decodeWhitespace(src);
   const hits = [];
   for (const group of cardGroups(decoded.text)) {
     const window = luhnWindow(group.digits);
     const spokenRun = group.spoken && group.digits.length >= 13 && group.digits.length <= 19;
-    if (!window && !spokenRun) continue;
+    const spokenPairs = group.spoken && /^(42){4,}$/.test(group.digits);
+    if (!window && !spokenRun && !spokenPairs) continue;
     const from = decoded.map[group.start];
     const to = group.end < decoded.map.length ? decoded.map[group.end] : src.length;
     hits.push({
@@ -138,7 +167,7 @@ export function findPans(text) {
 }
 
 export function redactPayment(text) {
-  let s = String(text);
+  let s = prepareCardText(text);
   const pans = findPans(s).sort((a, b) => b.index - a.index);
   for (const hit of pans) {
     s = s.slice(0, hit.index) + '[REDACTED_CARD]' + s.slice(hit.index + hit.raw.length);

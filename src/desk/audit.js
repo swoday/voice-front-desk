@@ -3,17 +3,11 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { assertNoSecrets } from '../guard/ledger.js';
-import { redactPayment } from './redact.js';
-
-const TOKEN = /[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g;
+import { sanitise } from './sanitise.js';
 
 function clip(value, secrets) {
   if (typeof value !== 'string') return undefined;
-  let s = redactPayment(value).replace(TOKEN, '[REDACTED_TOKEN]');
-  for (const secret of secrets) {
-    if (secret && s.includes(secret)) s = s.split(secret).join('[REDACTED_SECRET]');
-  }
-  return s.slice(0, 200);
+  return String(sanitise(value, { secrets, markers: [] }).value).slice(0, 200);
 }
 
 export class AuditLog {
@@ -28,7 +22,7 @@ export class AuditLog {
   }
 
   watchSecret(secret) {
-    if (typeof secret === 'string' && secret.length >= 16 && !this.secrets.includes(secret)) this.secrets.push(secret);
+    if (typeof secret === 'string' && secret.length >= 8 && !this.secrets.includes(secret)) this.secrets.push(secret);
   }
 
   record(row) {

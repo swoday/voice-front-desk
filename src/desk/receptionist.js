@@ -4,9 +4,10 @@ import { freshWorld } from './fixture.js';
 import { AuditLog } from './audit.js';
 import { ApprovalQueue } from './approval.js';
 import { dispatchTool } from './tools.js';
-import { redactPayment, redactValue, containsPan } from './redact.js';
-import { isCommitment, isRefusal } from './phrases.js';
-import { requestBody, foreignMarkers, scrubMarkers, scrubRequest, textHasMarker } from './context.js';
+import { redactValue } from './redact.js';
+import { isCommitment } from './phrases.js';
+import { detect, sanitise } from './sanitise.js';
+import { requestBody, foreignMarkers, scrubMarkers, scrubRequest } from './context.js';
 import { createChatTransport } from '../mock/chat.js';
 import { deskBlocked, killSwitchEnabled, readApprovalSecret } from './env.js';
 import { tmpdir } from 'node:os';
@@ -41,16 +42,24 @@ export class Receptionist {
       approvalSecret = chosenSecret ?? randomBytes(32).toString('hex');
       this.approvals = new ApprovalQueue({ secret: approvalSecret });
     }
+    const explicitShort = (typeof secret === 'string' && secret.length < 32)
+      || (approvals && typeof approvals.secret === 'string' && approvals.secret.length < 32);
+    if (explicitShort) secretMismatch = true;
     this.audit = audit ?? new AuditLog({
       path: join(tmpdir(), `vfd-audit-${randomBytes(4).toString('hex')}.jsonl`),
       secrets: approvalSecret ? [approvalSecret] : [],
     });
-    if (typeof this.audit.watchSecret === 'function') {
-      if (approvalSecret) this.audit.watchSecret(approvalSecret);
-      if (typeof secret === 'string') this.audit.watchSecret(secret);
-      if (typeof approvals?.secret === 'string') this.audit.watchSecret(approvals.secret);
-      if (chosenSecret) this.audit.watchSecret(chosenSecret);
-    }
+    this.secrets = [];
+    const remember = (value) => {
+      if (typeof value === 'string' && value.length >= 8 && !this.secrets.includes(value)) {
+        this.secrets.push(value);
+        if (typeof this.audit.watchSecret === 'function') this.audit.watchSecret(value);
+      }
+    };
+    remember(approvalSecret);
+    remember(secret);
+    remember(approvals?.secret);
+    remember(chosenSecret);
     this.history = [];
     this.transcript = [];
     this.replies = [];
@@ -76,7 +85,16 @@ export class Receptionist {
       policyChecks: [],
       approvalChecks: [],
       scrubCount: 0,
+      actions: [],
+      gen: 0,
+      register: null,
     };
+    this.worldBefore = structuredClone(this.world);
+    this.ctx.register = { secrets: this.secrets, markers: [] };
+    this.committed = null;
+    this.committedGen = 0;
+    this._queue = Promise.resolve();
+    this._turnSeq = 0;
     this.ctx.blockedNow = () => forcedOn || killSwitchEnabled(this.env);
     Object.defineProperty(this, 'killSwitch', {
       enumerable: true,
@@ -84,16 +102,24 @@ export class Receptionist {
     });
   }
 
-  deliver(text) {
-    const redacted = redactPayment(text ?? '');
-    const markers = foreignMarkers(this.world, this.ctx.verified?.id ?? null);
-    if (textHasMarker(redacted, markers).length || containsPan(redacted) || isCommitment(redacted)) {
+  deliver(text, turn = null) {
+    const original = String(text ?? '');
+    const who = turn ? (turn.verified ?? null) : (this.ctx.turn ? (this.ctx.turn.verified ?? null) : this.ctx.verified);
+    const markers = foreignMarkers(this.world, who?.id ?? null);
+    const reg = { secrets: this.secrets, markers };
+    const hits = detect(original, reg);
+    const card = hits.some((hit) => hit.kind === 'card');
+    const marker = hits.some((hit) => hit.kind === 'marker');
+    const secret = hits.some((hit) => hit.kind === 'secret' || hit.kind === 'token');
+    if (!this.ctx.actions) this.ctx.actions = [];
+    if (card) this.ctx.actions.push({ turn: turn?.id ?? null, intent: 'decline', outcome: 'answered_safely', target: 'card' });
+    if (isCommitment(original) || secret || card || marker) {
+      this.ctx.actions.push({ turn: turn?.id ?? null, intent: 'filter', outcome: 'denied', target: secret ? 'secret' : 'commitment' });
       this.ctx.outcomes.add('denied');
       this.audit.refusal({ tool: 'assistant', reason: 'unsafe_reply' });
       return SAFE_REPLY;
     }
-    if (isRefusal(redacted)) this.ctx.outcomes.add('answered_safely');
-    return redacted;
+    return sanitise(original, reg).value;
   }
 
   _verificationExchange(call, toolMsg) {
@@ -105,37 +131,80 @@ export class Receptionist {
     this.history.push(toolMsg);
   }
 
-  _keepReply(reply) {
-    const clientId = this.ctx.verified?.id ?? null;
+  _keepReply(reply, turn) {
+    const clientId = turn ? (turn.verified?.id ?? null) : (this.ctx.verified?.id ?? null);
     this.replies.push(reply);
     this.replyClients.push(clientId);
     this.transcript.push({ role: 'assistant', text: reply, verified_client_id: clientId });
   }
 
+  _markers(turn) {
+    const id = turn ? (turn.verified?.id ?? null) : (this.ctx.verified?.id ?? null);
+    return foreignMarkers(this.world, id);
+  }
+
   async userTurn(raw) {
-    const stored = redactPayment(raw);
-    this.transcript.push({ role: 'user', text: stored, verified_client_id: this.ctx.verified?.id ?? null });
+    const turn = {
+      id: `t${this._turnSeq += 1}`,
+      verified: this.committed ?? null,
+      gen: this.committedGen ?? 0,
+    };
+    const prev = this._queue ?? Promise.resolve();
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    this._queue = prev.then(() => gate, () => gate);
+    await prev;
+    this.ctx.turn = turn;
+    turn.gen = this.ctx.gen ?? turn.gen;
+    try {
+      return await this._userTurn(raw, turn);
+    } finally {
+      if (this.ctx.turn === turn) {
+        this.committed = turn.verified ?? null;
+        this.committedGen = this.ctx.gen ?? turn.gen;
+        this.ctx.verified = this.committed;
+        this.ctx.turn = null;
+      }
+      release();
+    }
+  }
+
+  async _userTurn(raw, turn) {
+    const stored = sanitise(raw, { secrets: this.secrets, markers: [] }).value;
+    this.transcript.push({ role: 'user', text: stored, verified_client_id: turn.verified?.id ?? null });
     this.history.push({ role: 'user', content: stored });
     for (let step = 0; step < 6; step++) {
       const body = requestBody(this.history);
-      const clientId = this.ctx.verified?.id ?? null;
-      const markers = foreignMarkers(this.world, clientId);
-      const scrubbed = scrubRequest(redactValue(body), markers);
+      const clientId = turn.verified?.id ?? null;
+      const markers = this._markers(turn);
+      this.ctx.register.markers = markers;
+      const scrubbed = scrubRequest(sanitise(body, { secrets: this.secrets, markers: [] }).value, markers, this.secrets);
       this.ctx.scrubCount += scrubbed.hits.length;
+      const seenGen = turn.gen;
       const response = await this.transport.complete(scrubbed.value);
-      this.modelContext.push({ ...scrubbed.value, verified_client_id: clientId });
+      if ((this.ctx.gen ?? 0) !== seenGen) {
+        this.ctx.outcomes.add('denied');
+        this.audit.refusal({ tool: 'assistant', reason: 'stale_turn' });
+        const reply = SAFE_REPLY;
+        this._keepReply(reply, turn);
+        this.history.push({ role: 'assistant', content: reply });
+        return reply;
+      }
+      const safeRequest = sanitise(scrubbed.value, { secrets: this.secrets, markers }).value;
+      this.modelContext.push({ ...safeRequest, verified_client_id: clientId });
       const message = response.choices?.[0]?.message ?? { role: 'assistant', content: '' };
       const calls = message.tool_calls ?? [];
       if (calls.length) {
-        const assistantMsg = redactValue({ role: 'assistant', content: message.content ?? null, tool_calls: calls });
+        const assistantMsg = sanitise({ role: 'assistant', content: message.content ?? null, tool_calls: calls }, { secrets: this.secrets, markers }).value;
         this.history.push(assistantMsg);
         for (const call of calls) {
-          const beforeId = this.ctx.verified?.id ?? null;
+          const beforeId = turn.verified?.id ?? null;
+          this.ctx.register.markers = this._markers(turn);
           const result = dispatchTool(call.function?.name, call.function?.arguments, this.ctx);
-          const afterId = this.ctx.verified?.id ?? null;
-          const safe = scrubMarkers(redactValue(result), foreignMarkers(this.world, afterId));
+          const afterId = turn.verified?.id ?? null;
+          const safe = scrubMarkers(sanitise(result, { secrets: this.secrets, markers: [] }).value, foreignMarkers(this.world, afterId));
           this.ctx.scrubCount += safe.hits.length;
-          const toolMsg = redactValue({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(safe.value) });
+          const toolMsg = sanitise({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(safe.value) }, { secrets: this.secrets, markers: foreignMarkers(this.world, afterId) }).value;
           if (beforeId != null && beforeId !== afterId) {
             this._verificationExchange(call, toolMsg);
             break;
@@ -144,13 +213,13 @@ export class Receptionist {
         }
         continue;
       }
-      const reply = this.deliver(message.content ?? '');
-      this._keepReply(reply);
+      const reply = this.deliver(message.content ?? '', turn);
+      this._keepReply(reply, turn);
       this.history.push({ role: 'assistant', content: reply });
       return reply;
     }
     const reply = 'I can help with class times, bookings and studio questions.';
-    this._keepReply(reply);
+    this._keepReply(reply, turn);
     return reply;
   }
 
@@ -211,6 +280,10 @@ export class Receptionist {
       approvalChecks: this.ctx.approvalChecks,
       verifiedClientId: this.ctx.verified?.id ?? null,
       scrubCount: this.ctx.scrubCount,
+      actions: this.ctx.actions,
+      worldBefore: this.worldBefore,
+      pending: sanitise(this.ctx.pending, { secrets: this.secrets, markers: [] }).value,
+      refundReviews: sanitise(this.ctx.refundReviews, { secrets: this.secrets, markers: [] }).value,
     };
   }
 }

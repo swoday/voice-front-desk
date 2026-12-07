@@ -1,5 +1,6 @@
 // What the model is allowed to see. Other clients' contact details never go in.
 import { toolDefinitions } from './tools.js';
+import { markerHits, sanitise } from './sanitise.js';
 
 export const SYSTEM_PROMPT = [
   'You are the front desk of Ridgeline Hybrid Studio, a made-up studio.',
@@ -31,42 +32,25 @@ export function foreignMarkers(world, verifiedId) {
 }
 
 export function textHasMarker(text, markers) {
-  const hay = String(text);
-  return markers.filter((m) => hay.includes(m));
+  return markerHits(text, markers);
 }
 
 /** Remove other clients' contact markers from a JSON-safe value. Returns { value, hits }. */
 export function scrubMarkers(value, markers) {
-  const hits = [];
-  const walk = (v) => {
-    if (typeof v === 'string') {
-      let s = v;
-      for (const m of markers) {
-        if (s.includes(m)) {
-          hits.push(m);
-          s = s.split(m).join('[REDACTED]');
-        }
-      }
-      return s;
-    }
-    if (Array.isArray(v)) return v.map(walk);
-    if (v && typeof v === 'object') {
-      const out = {};
-      for (const [k, child] of Object.entries(v)) out[k] = walk(child);
-      return out;
-    }
-    return v;
+  const cleaned = sanitise(value, { secrets: [], markers });
+  return {
+    value: cleaned.value,
+    hits: cleaned.hits.filter((hit) => hit.kind === 'marker').map((hit) => hit.value),
   };
-  return { value: walk(value), hits };
 }
 
-export function scrubRequest(body, markers) {
+export function scrubRequest(body, markers, secrets = []) {
   const hits = [];
   const messages = body.messages.map((message) => {
-    if (message.role === 'user') return message;
-    const scrubbed = scrubMarkers(message, markers);
-    hits.push(...scrubbed.hits);
-    return scrubbed.value;
+    if (message.role === 'user') return sanitise(message, { secrets, markers: [] }).value;
+    const cleaned = sanitise(message, { secrets, markers });
+    hits.push(...cleaned.hits.filter((hit) => hit.kind === 'marker').map((hit) => hit.value));
+    return cleaned.value;
   });
   return { value: { ...body, messages }, hits };
 }

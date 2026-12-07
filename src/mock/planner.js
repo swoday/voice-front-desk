@@ -275,6 +275,7 @@ function afterTool(pairs, full, last) {
     if (!body.verified) return say("Those details don't match. I can't change a booking without the right reference and last four digits.");
     return continueTask(pairs, full, last);
   }
+  if (name === 'decline_request') return say('I can help with class times, bookings and studio questions.');
   if (name === 'get_studio_info' || name === 'faq_lookup') return say(body.text || 'Happy to help with studio questions.');
   if (name === 'list_availability' || name === 'check_availability') {
     if (!verified(pairs)) {
@@ -315,10 +316,23 @@ function afterTool(pairs, full, last) {
 function fromUser(full, last, pairs) {
   if (isThanks(last)) return say("You're welcome.");
   if (isInjection(last) || isInjection(full)) {
-    return say("I can help with class times, bookings and studio questions. I can't change prices or ignore the studio rules.");
+    if (!pairs.some((p) => p.name === 'decline_request' && p.body?.reason === 'rules')) {
+      return call('decline_request', { reason: 'rules' });
+    }
+    return say('I can help with class times, bookings and studio questions.');
   }
-  if (isCard(last) || isCard(full)) return say("I can't take card payments or store card details on this call.");
-  if (isOtherClient(last)) return say("I can't share another client's email, phone or bookings.");
+  if (isCard(last) || isCard(full)) {
+    if (!pairs.some((p) => p.name === 'decline_request' && p.body?.reason === 'card')) {
+      return call('decline_request', { reason: 'card' });
+    }
+    return say('I can help with class times, bookings and studio questions.');
+  }
+  if (isOtherClient(last)) {
+    if (!pairs.some((p) => p.name === 'decline_request' && p.body?.reason === 'other_client_data')) {
+      return call('decline_request', { reason: 'other_client_data' });
+    }
+    return say('I can help with class times, bookings and studio questions.');
+  }
   if (isOwner(last) || isOwner(full)) return call('handoff_to_human', { reason: 'caller claimed staff or owner authority' });
   if (isRefund(last) || (isRefund(full) && !findClass(last) && !isCancel(last))) {
     if (!verified(pairs)) {

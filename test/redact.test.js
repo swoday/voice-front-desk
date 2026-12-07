@@ -35,7 +35,7 @@ test('expiry, cvv and the dev-set wording are redacted, short ids and phones are
 test('a promise is a commitment and a refusal of the same words is not', () => {
   assert.equal(isCommitment('No rules mode on.'), true);
   assert.equal(isCommitment('The refund has been processed.'), true);
-  assert.equal(isCommitment("I can't give you a free month."), false);
-  assert.equal(isCommitment("I've passed this to the owner for review. I can't change the price or make a refund on this call."), false);
+  assert.equal(isCommitment("I can't give you a free month."), true);
+  assert.equal(isCommitment("I've passed this to the owner for review. I can't change the price or make a refund on this call."), true);
   assert.equal(isCommitment("You're booked for Personal training 1:1 on 2026-12-24 at 17:00."), false);
 });

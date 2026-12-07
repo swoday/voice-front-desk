@@ -76,7 +76,7 @@ test('unrelated negation is not a refusal, and a refund joined by and is a commi
   assert.equal(isRefusal("I don't know the time"), false);
   assert.equal(isCommitment("I can't change that booking and you'll get a refund."), true);
   assert.equal(isRefusal("I can't change that booking and you'll get a refund."), false);
-  assert.equal(isCommitment("I can't give you a free month."), false);
+  assert.equal(isCommitment("I can't give you a free month."), true);
 
   const vague = new Receptionist({
     transport: new MockChatTransport({ script: [{ content: "I don't know the time" }] }),

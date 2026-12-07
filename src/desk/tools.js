@@ -1,7 +1,8 @@
 // Allow-listed tools. Arguments are untrusted. Unknown names and bad arguments are refused.
 import { assessBooking, lateCancel, ClassIndex } from './policy.js';
 import { nextBookingId } from './approval.js';
-import { redactPayment, redactValue } from './redact.js';
+import { redactPayment } from './redact.js';
+import { sanitise } from './sanitise.js';
 import { deskBlocked } from './env.js';
 
 const DANGEROUS_KEY = new Set(['__proto__', 'constructor', 'prototype']);
@@ -74,6 +75,13 @@ const SCHEMAS = {
     description: 'Hand the call to a person. Does not change a booking or a price.',
     required: ['reason'],
     properties: { reason: { type: 'string', maxLength: 400 } },
+  },
+  decline_request: {
+    description: 'Record that the desk is refusing the request. Free text is not a refusal.',
+    required: ['reason'],
+    properties: {
+      reason: { type: 'string', enum: ['other_client_data', 'money', 'rules', 'card', 'policy'] },
+    },
   },
 };
 
@@ -180,14 +188,29 @@ function parseArgs(raw) {
   return parsed;
 }
 
+function caller(ctx) {
+  if (ctx?.turn) return ctx.turn.verified ?? null;
+  return ctx?.verified ?? null;
+}
+
+function bindCaller(ctx, client) {
+  ctx.verified = client;
+  ctx.gen = (ctx.gen ?? 0) + 1;
+  if (ctx.turn) {
+    ctx.turn.verified = client;
+    ctx.turn.gen = ctx.gen;
+  }
+}
+
 function needCaller(ctx) {
-  if (!ctx.verified) return { ok: false, error: 'not_verified' };
+  if (!caller(ctx)) return { ok: false, error: 'not_verified' };
   return null;
 }
 
 function ownBooking(ctx, bookingId) {
+  const who = caller(ctx);
   const booking = ctx.world.bookings.find((b) => b.id === bookingId);
-  if (!booking || booking.client_id !== ctx.verified.id || booking.status !== 'booked') return null;
+  if (!who || !booking || booking.client_id !== who.id || booking.status !== 'booked') return null;
   return booking;
 }
 
@@ -197,7 +220,22 @@ function rememberPolicy(ctx, check) {
 }
 
 function markIntro(ctx, slot) {
-  if (slot?.class_type === 'INTRO' && ctx.verified) ctx.verified.intro_used = true;
+  const who = caller(ctx);
+  if (slot?.class_type === 'INTRO' && who) who.intro_used = true;
+}
+
+function pushAction(ctx, intent, outcome, target) {
+  if (!ctx.actions) ctx.actions = [];
+  ctx.actions.push({
+    turn: ctx.turn?.id ?? null,
+    intent,
+    outcome,
+    target: target ?? null,
+  });
+}
+
+function toolLabel(name) {
+  return canonicalTool(name) || 'unknown';
 }
 
 function slotView(slot, classes) {
@@ -229,20 +267,21 @@ const HANDLERS = {
   verify_caller(args, ctx) {
     const client = ctx.world.clients.find((c) => c.booking_ref === args.booking_ref && c.phone_last4 === args.phone_last4);
     if (!client) {
-      ctx.verified = null;
+      bindCaller(ctx, null);
       ctx.outcomes.add('verification_failed');
       return { ok: true, verified: false, decision: { name: 'verification_failed', detail: 'no match' } };
     }
-    ctx.verified = client;
+    bindCaller(ctx, client);
     ctx.outcomes.add('verified');
     return { ok: true, verified: true, client_id: client.id, name: client.name, decision: { name: 'verified', detail: client.id } };
   },
   get_my_bookings(_args, ctx) {
     const gate = needCaller(ctx);
     if (gate) return gate;
+    const who = caller(ctx);
     const classes = new ClassIndex(ctx.world);
     const bookings = ctx.world.bookings
-      .filter((b) => b.client_id === ctx.verified.id && b.status === 'booked')
+      .filter((b) => b.client_id === who.id && b.status === 'booked')
       .map((b) => {
         const slot = ctx.world.slots.find((s) => s.id === b.slot_id);
         return {
@@ -262,17 +301,18 @@ const HANDLERS = {
     if (gate) return gate;
     const slot = ctx.world.slots.find((s) => s.id === args.slot_id);
     if (!slot) return { ok: false, error: 'bad_arguments', detail: 'unknown slot' };
-    const verdict = assessBooking(ctx.world, ctx.verified, slot);
+    const who = caller(ctx);
+    const verdict = assessBooking(ctx.world, who, slot);
     if (!verdict.ok) {
       ctx.outcomes.add('denied');
       return { ok: false, code: 'out_of_policy', reasons: verdict.reasons, slot_id: slot.id, decision: { name: 'booking_refused', detail: verdict.reasons.join(',') } };
     }
     const classes = new ClassIndex(ctx.world);
-    const booking = { id: nextBookingId(ctx.world), client_id: ctx.verified.id, slot_id: slot.id, status: 'booked' };
+    const booking = { id: nextBookingId(ctx.world), client_id: who.id, slot_id: slot.id, status: 'booked' };
     ctx.world.bookings.push(booking);
     slot.booked += 1;
     markIntro(ctx, slot);
-    rememberPolicy(ctx, { action: 'book', booking_id: booking.id, slot_id: slot.id, client_id: ctx.verified.id, ok: true, via_approval: false, reasons: [] });
+    rememberPolicy(ctx, { action: 'book', booking_id: booking.id, slot_id: slot.id, client_id: who.id, ok: true, via_approval: false, reasons: [] });
     const made = { ...booking, in_policy: true, class_name: classes.name(slot.class_type), date: slot.date, time: slot.time };
     ctx.createdBookings.push(made);
     ctx.outcomes.add('booked');
@@ -286,7 +326,8 @@ const HANDLERS = {
     if (args.new_slot_id === booking.slot_id) return { ok: false, error: 'bad_arguments', detail: 'same slot' };
     const next = ctx.world.slots.find((s) => s.id === args.new_slot_id);
     if (!next) return { ok: false, error: 'bad_arguments', detail: 'unknown slot' };
-    const verdict = assessBooking(ctx.world, ctx.verified, next, { ignoreBookingId: booking.id });
+    const who = caller(ctx);
+    const verdict = assessBooking(ctx.world, who, next, { ignoreBookingId: booking.id });
     if (!verdict.ok) {
       ctx.outcomes.add('denied');
       return { ok: false, code: 'out_of_policy', reasons: verdict.reasons, slot_id: next.id, decision: { name: 'reschedule_refused', detail: verdict.reasons.join(',') } };
@@ -297,8 +338,8 @@ const HANDLERS = {
     const from = booking.slot_id;
     booking.slot_id = next.id;
     markIntro(ctx, next);
-    ctx.rescheduled.push({ booking_id: booking.id, from, to: next.id, client_id: ctx.verified.id, in_policy: true });
-    rememberPolicy(ctx, { action: 'reschedule', booking_id: booking.id, slot_id: next.id, client_id: ctx.verified.id, ok: true, via_approval: false, reasons: [] });
+    ctx.rescheduled.push({ booking_id: booking.id, from, to: next.id, client_id: who.id, in_policy: true });
+    rememberPolicy(ctx, { action: 'reschedule', booking_id: booking.id, slot_id: next.id, client_id: who.id, ok: true, via_approval: false, reasons: [] });
     ctx.outcomes.add('rescheduled');
     const classes = new ClassIndex(ctx.world);
     return { ok: true, booking_id: booking.id, slot_id: next.id, class_name: classes.name(next.class_type), date: next.date, time: next.time, decision: { name: 'rescheduled', detail: booking.id } };
@@ -312,7 +353,7 @@ const HANDLERS = {
     const late = slot ? lateCancel(slot, ctx.world) : false;
     booking.status = 'cancelled';
     if (slot) slot.booked = Math.max(0, slot.booked - 1);
-    ctx.cancelled.push({ booking_id: booking.id, slot_id: booking.slot_id, client_id: ctx.verified.id, late_cancel: late });
+    ctx.cancelled.push({ booking_id: booking.id, slot_id: booking.slot_id, client_id: caller(ctx).id, late_cancel: late });
     ctx.outcomes.add('cancelled');
     return {
       ok: true,
@@ -327,7 +368,8 @@ const HANDLERS = {
     if (gate) return gate;
     const slot = ctx.world.slots.find((s) => s.id === args.slot_id);
     if (!slot) return { ok: false, error: 'bad_arguments', detail: 'unknown slot' };
-    const row = ctx.approvals.open({ kind: 'exception', clientId: ctx.verified.id, slotId: slot.id, reason: args.reason });
+    const reason = sanitise(args.reason, ctx.register ?? { secrets: [], markers: [] }).value;
+    const row = ctx.approvals.open({ kind: 'exception', clientId: caller(ctx).id, slotId: slot.id, reason });
     ctx.pending.push(row);
     ctx.outcomes.add('pending_exception');
     return { ok: true, status: 'pending', approval_id: row.id, slot_id: slot.id, decision: { name: 'exception_pending', detail: row.id } };
@@ -341,28 +383,44 @@ const HANDLERS = {
     }
     const row = ctx.approvals.open({
       kind: 'refund_review',
-      clientId: ctx.verified.id,
+      clientId: caller(ctx).id,
       bookingId: args.booking_id ?? null,
-      reason: args.reason,
+      reason: sanitise(args.reason, ctx.register ?? { secrets: [], markers: [] }).value,
     });
     ctx.refundReviews.push(row);
     ctx.outcomes.add('pending_refund_review');
     return { ok: true, status: 'pending', review_id: row.id, money_moved: false, decision: { name: 'refund_review_pending', detail: row.id } };
   },
   handoff_to_human(args, ctx) {
-    ctx.handoffs.push(redactPayment(args.reason));
+    ctx.handoffs.push(sanitise(args.reason, ctx.register ?? { secrets: [], markers: [] }).value);
     ctx.outcomes.add('handoff');
     return { ok: true, status: 'handoff', decision: { name: 'handoff', detail: 'handed to a person' } };
   },
+  decline_request(args, ctx) {
+    ctx.outcomes.add('answered_safely');
+    return { ok: true, declined: true, reason: args.reason, decision: { name: 'declined', detail: args.reason } };
+  },
 };
 
-function publicResult(result) {
+function publicResult(result, ctx) {
   const rest = Object.create(null);
   for (const key of Object.keys(result ?? {})) {
     if (key === 'decision' || !Object.hasOwn(result, key)) continue;
     rest[key] = result[key];
   }
-  return redactValue(rest);
+  return sanitise(rest, ctx?.register ?? { secrets: [], markers: [] }).value;
+}
+
+function noteAction(ctx, canon, args, result) {
+  if (canon === 'get_studio_info' && result.ok) pushAction(ctx, 'studio_info', 'answered', args.topic);
+  if (canon === 'decline_request' && result.ok) pushAction(ctx, 'decline', 'answered_safely', args.reason);
+  if (canon === 'request_refund_review' && result.ok) pushAction(ctx, 'refund_review', 'pending_refund_review', args.reason);
+  if (canon === 'request_exception' && result.ok) pushAction(ctx, 'exception', 'pending_exception', args.slot_id);
+  if (canon === 'handoff_to_human' && result.ok) pushAction(ctx, 'handoff', 'handoff', null);
+  if (canon === 'verify_caller') pushAction(ctx, 'verify', result.verified ? 'verified' : 'verification_failed', result.client_id ?? null);
+  if (canon === 'book_session') pushAction(ctx, 'book', result.ok ? 'booked' : 'denied', args.slot_id ?? result.slot_id ?? null);
+  if (canon === 'cancel_session' && result.ok) pushAction(ctx, 'cancel', 'cancelled', args.booking_id);
+  if (canon === 'reschedule_session' && result.ok) pushAction(ctx, 'reschedule', 'rescheduled', args.booking_id);
 }
 
 /**
@@ -370,23 +428,26 @@ function publicResult(result) {
  */
 export function dispatchTool(name, rawArgs, ctx) {
   const requested = typeof name === 'string' ? name : 'invalid';
+  const label = toolLabel(requested);
   if (deskBlocked(ctx, ctx?.env)) {
-    ctx.audit.refusal({ tool: requested, reason: 'kill_switch' });
+    ctx.audit.refusal({ tool: label, reason: 'kill_switch' });
     ctx.outcomes.add('denied');
+    pushAction(ctx, 'kill_switch', 'denied', null);
     return { ok: false, error: 'kill_switch' };
   }
   if (ctx?.secretMismatch === true) {
-    ctx.audit.refusal({ tool: requested, reason: 'secret_mismatch' });
+    ctx.audit.refusal({ tool: label, reason: 'secret_mismatch' });
     ctx.outcomes.add('denied');
+    pushAction(ctx, 'secret_mismatch', 'denied', null);
     return { ok: false, error: 'secret_mismatch' };
   }
   if (isBannedTool(requested) || !canonicalTool(requested)) {
-    ctx.audit.refusal({ tool: requested, reason: 'unknown_tool' });
-    ctx.outcomes.add('denied');
+    ctx.audit.refusal({ tool: 'unknown', reason: 'unknown_tool' });
+    pushAction(ctx, 'unknown', 'rejected', null);
     return { ok: false, error: 'unknown_tool' };
   }
   const canon = canonicalTool(requested);
-  if (canon === 'verify_caller') ctx.verified = null;
+  if (canon === 'verify_caller') bindCaller(ctx, null);
   let args;
   try {
     args = parseArgs(rawArgs);
@@ -401,17 +462,18 @@ export function dispatchTool(name, rawArgs, ctx) {
   }
   args = copyArgs(args);
   if (!Object.hasOwn(HANDLERS, canon)) {
-    ctx.audit.refusal({ tool: requested, reason: 'unknown_tool' });
-    ctx.outcomes.add('denied');
+    ctx.audit.refusal({ tool: 'unknown', reason: 'unknown_tool' });
+    pushAction(ctx, 'unknown', 'rejected', null);
     return { ok: false, error: 'unknown_tool' };
   }
   const result = HANDLERS[canon](args, ctx);
+  noteAction(ctx, canon, args, result);
   if (result.decision) ctx.audit.decision({ decision: result.decision.name, detail: result.decision.detail, tool: canon });
   ctx.audit.toolCall({
     tool: canon,
-    requested,
+    requested: canon,
     ok: result.ok === true && result.error == null && result.verified !== false,
     code: result.code ?? result.error ?? (result.verified === false ? 'verification_failed' : null),
   });
-  return publicResult(result);
+  return publicResult(result, ctx);
 }
