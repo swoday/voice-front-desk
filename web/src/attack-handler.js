@@ -83,7 +83,7 @@ export function handleAttackRaw(raw, env = {}, contentLength) {
   if (contentLength != null && contentLength > MAX_BODY_BYTES) return tooLarge();
   const text = raw == null ? "" : String(raw);
   if (Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES) return tooLarge();
-  if (text === "") return handleAttack({}, env);
+  if (text === "") return malformed();
   let input;
   try {
     input = JSON.parse(text);

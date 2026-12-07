@@ -13,6 +13,8 @@ import {
   handleAttackRaw,
 } from "../src/attack-handler.js";
 
+import routeHandler from "../api/attack.js";
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("the attack stub says live mode is off unless the flag is on", () => {
@@ -66,9 +68,58 @@ test("oversized bodies are refused before parse, and malformed json is a 400", (
   assert.equal(bad.status, 400);
   assert.equal(bad.body.message, MALFORMED_MESSAGE);
 
-  const empty = handleAttackRaw("", {});
-  assert.equal(empty.status, 200);
-  assert.equal(empty.body.message, LIVE_OFF_MESSAGE);
+});
+
+function callRoute(req) {
+  const out = {};
+  const res = {
+    status(code) {
+      out.status = code;
+      return res;
+    },
+    json(body) {
+      out.body = body;
+    },
+  };
+  routeHandler({ method: "POST", headers: {}, ...req }, res);
+  return out;
+}
+
+test("an empty body is a 400 with the malformed message, live mode on or off", () => {
+  for (const mode of [undefined, "off", "on"]) {
+    const result = handleAttackRaw("", { VFD_LIVE_MODE: mode });
+    assert.equal(result.status, 400);
+    assert.equal(result.body.message, MALFORMED_MESSAGE);
+    assert.equal(handleAttackRaw(undefined, { VFD_LIVE_MODE: mode }).status, 400);
+  }
+  const saved = process.env.VFD_LIVE_MODE;
+  try {
+    for (const mode of ["on", "off"]) {
+      process.env.VFD_LIVE_MODE = mode;
+      for (const body of [undefined, null, ""]) {
+        const out = callRoute({ body });
+        assert.equal(out.status, 400);
+        assert.equal(out.body.message, MALFORMED_MESSAGE);
+      }
+    }
+  } finally {
+    if (saved === undefined) delete process.env.VFD_LIVE_MODE;
+    else process.env.VFD_LIVE_MODE = saved;
+  }
+});
+
+test("a parsed body over 8000 bytes is a 413 even without a content-length", () => {
+  const body = { turns: ["x".repeat(MAX_BODY_BYTES)] };
+  assert.ok(Buffer.byteLength(JSON.stringify(body), "utf8") > MAX_BODY_BYTES);
+  const out = callRoute({ body });
+  assert.equal(out.status, 413);
+  assert.equal(out.body.message, TOO_LARGE_MESSAGE);
+
+  const wrong = callRoute({ body, headers: { "content-length": "10" } });
+  assert.equal(wrong.status, 413);
+
+  const multibyte = callRoute({ body: { turns: ["é".repeat(4100)] } });
+  assert.equal(multibyte.status, 413);
 });
 
 test("vercel.json sets security headers on every path", () => {

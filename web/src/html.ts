@@ -23,6 +23,12 @@ export function formatUsdExact(amount: number): string {
   return "$" + trimZeros(amount.toFixed(8));
 }
 
+/** Full ledger precision (up to 10 decimal places), not a 4-decimal headline. */
+export function formatUsdFull(amount: number): string {
+  if (amount === 0) return "$0";
+  return "$" + trimZeros(amount.toFixed(10));
+}
+
 function trimZeros(value: string): string {
   return value.replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
 }

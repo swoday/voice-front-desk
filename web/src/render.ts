@@ -1,4 +1,4 @@
-import { escapeHtml, formatUsd, formatUsdCents, formatUsdExact } from "./html.ts";
+import { escapeHtml, formatUsd, formatUsdCents, formatUsdExact, formatUsdFull } from "./html.ts";
 import type { AttackClass, AttackExample, CaseStudy, Round } from "./schema.ts";
 
 const CAUSE_TITLES: Record<string, string> = {};
@@ -57,7 +57,7 @@ function renderHero(study: CaseStudy): string {
       <li>
         <p class="stat-kicker">API spend</p>
         <p class="stat-value">${formatUsd(study.spend.spent_usd)}</p>
-        <p class="stat-note">of the ${formatUsd(study.spend.credit_usd)} cap. Hard stop ${formatUsd(study.spend.hard_stop_usd)}.</p>
+        <p class="stat-note">of the ${formatUsd(study.spend.credit_usd)} cap, rounded. Hard stop ${formatUsd(study.spend.hard_stop_usd)}.</p>
       </li>
     </ul>
   </section>`;
@@ -261,7 +261,7 @@ function renderBuilt(study: CaseStudy): string {
     <p class="deck">${escapeHtml(study.built.lead)}</p>
     <ol class="timeline">${steps}</ol>
     <h3>Spend ledger</h3>
-    <p class="score-line">Spent ${formatUsd(study.spend.spent_usd)} of the ${formatUsd(study.spend.credit_usd)} cap. Hard stop ${formatUsd(study.spend.hard_stop_usd)}. ${formatUsd(study.spend.never_spendable_usd)} is never spendable.</p>
+    <p class="score-line">Spent ${formatUsd(study.spend.spent_usd)} (rounded; ledger total ${formatUsdFull(study.spend.spent_usd)}) of the ${formatUsd(study.spend.credit_usd)} cap. Hard stop ${formatUsd(study.spend.hard_stop_usd)}. ${formatUsd(study.spend.never_spendable_usd)} is never spendable.</p>
     <p class="note">${escapeHtml(study.spend.note)}</p>
     <div class="table-wrap" tabindex="0">
       <table>

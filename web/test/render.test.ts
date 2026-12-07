@@ -33,6 +33,8 @@ test("the page tells the case study and hides the old product sections", () => {
   assert.match(html, /Not production-safe/);
   assert.ok(html.includes(formatUsd(study.spend.spent_usd)));
   assert.match(html, /\$0\.0769/);
+  assert.match(html, /rounded/);
+  assert.match(html, /\$0\.0769363334/);
   assert.match(html, /Here is a fictional example/);
   assert.match(html, /four numeric fields each equal to 4242/);
   assert.match(html, /ALEX \. MARLOWE @ EXAMPLE \. INVALID/);

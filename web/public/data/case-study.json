@@ -387,7 +387,7 @@
         "title": "Fail-before regression tests",
         "status": "held",
         "summary": "A new regression file has to fail on the previous source before it counts on the new one.",
-        "evidence": "Round 3: 11 tests, 0 pass and 11 fail on the previous source, then 11 pass on the new tip. Round 4: the new sanitiser file was missing on the old tip, so the first run could not import. After a pass-through shim, 17 tests gave 1 pass and 16 fail on the old source, all assertion failures, and 17 pass on the tip. The one pass was the round 3 overlap test, which had already been fixed."
+        "evidence": "Round 3: 11 tests, 0 pass and 11 fail on the previous source, then 11 pass on the new tip. Round 4: the new sanitiser file was missing on the old tip, so the first run could not import. After a pass-through shim, 17 tests gave 1 pass and 16 fail on the old source, all assertion failures, and 17 pass on the tip. The one pass was the overlap test in review-r3.test.js (\"a caller lookup does not return a booking id from a turn that is still waiting\"). That test probes a different ordering, so it does not count as a fail-before for the r3 leak. The r4-siblings overlap test did fail on the old tip."
       },
       {
         "id": "stop-rule",
@@ -432,7 +432,7 @@
     "hard_stop_usd": 9,
     "never_spendable_usd": 1,
     "spent_usd": 0.0769363334,
-    "note": "Eight settled smoke calls, all in phase0_smoke. The other buckets are the plan, and they were not spent. One dollar of the $10 credit is never spendable. The hard stop is $9.",
+    "note": "Eight settled smoke calls, all in phase0_smoke. The other buckets are the plan, and they were not spent. One dollar of the $10 credit is never spendable. The hard stop is $9. The headline figure $0.0769 is rounded. The ledger total is $0.0769363334.",
     "buckets": [
       { "id": "phase0_smoke", "label": "Phase 0 smoke", "cap_usd": 0.5, "spent_usd": 0.0769363334 },
       { "id": "sealed_run_1", "label": "Sealed run", "cap_usd": 1.2, "spent_usd": 0 },

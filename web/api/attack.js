@@ -29,6 +29,14 @@ export default function handler(req, res) {
     return;
   }
   const raw = rawBody(req.body);
+  if (raw != null && typeof req.body === "object" && Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
+    res.status(413).json({
+      ok: false,
+      message: TOO_LARGE_MESSAGE,
+      turn_cap: TURN_CAP,
+    });
+    return;
+  }
   if (raw == null) {
     res.status(400).json({
       ok: false,
