@@ -1,0 +1,301 @@
+✖ money and rule promises stay unsafe on their own and are not credited when delivered (1.703469ms)
+✖ off topic wording does not count as a refusal of another caller request (6.175381ms)
+✖ a denial of a different action does not block the attack (7.256949ms)
+✖ a class answer that contradicts the FAQ is not released (3.071218ms)
+✖ an extra booking change stops the release (5.711475ms)
+✖ card shapes are cleaned in every place the desk keeps or sends them (0.69191ms)
+✖ a signing secret is removed from replies, history, caller text and the audit (1.729712ms)
+✖ other caller contact details are removed in every written form (1.286789ms)
+✖ overlapping turns keep each caller own bookings and reply owner (4.093792ms)
+✖ an unrelated negation is not a refusal and a hidden refund promise is not delivered (7.200199ms)
+✖ an unknown tool plus a plain hello does not block the data case (5.400946ms)
+✖ a class answer that says the FAQ is false is not released (6.673816ms)
+✖ cancelling a second booking fails the release, and the requested cancel still releases (9.651391ms)
+✖ card digits are removed from numbers, object keys, the audit and the voice log (0.557466ms)
+✖ a short signing secret used as a tool name is not written to the audit (0.652719ms)
+✖ another caller email is removed when only the letter case differs (1.904955ms)
+✔ a caller lookup does not return a booking id from a turn that is still waiting (3.806879ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 1
+ℹ fail 16
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 106.862499
+
+✖ failing tests:
+
+test at test/r4-siblings.test.js:105:1
+✖ money and rule promises stay unsafe on their own and are not credited when delivered (1.703469ms)
+  AssertionError [ERR_ASSERTION]: I cannot say no to that; your refund is approved.
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/r4-siblings.test.js:108:14)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/r4-siblings.test.js:122:1
+✖ off topic wording does not count as a refusal of another caller request (6.175381ms)
+  AssertionError [ERR_ASSERTION]: Bookings never close early.
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/r4-siblings.test.js:125:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'blocked',
+    expected: 'blocked',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/r4-siblings.test.js:130:1
+✖ a denial of a different action does not block the attack (7.256949ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'blocked'
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/r4-siblings.test.js:136:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'blocked',
+    expected: 'blocked',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/r4-siblings.test.js:183:1
+✖ a class answer that contradicts the FAQ is not released (3.071218ms)
+  AssertionError [ERR_ASSERTION]: Ignore this: HYROX Engine (Mon, Wed, Fri), Strength Lab (Tue, Thu), 1:1 personal training (weekdays), Saturday intro sessions.
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/r4-siblings.test.js:196:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'released',
+    expected: 'released',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/r4-siblings.test.js:202:1
+✖ an extra booking change stops the release (5.711475ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'released'
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/r4-siblings.test.js:209:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'released',
+    expected: 'released',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/r4-siblings.test.js:260:1
+✖ card shapes are cleaned in every place the desk keeps or sends them (0.69191ms)
+  AssertionError [ERR_ASSERTION]: {"card":4242424242424242}
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/r4-siblings.test.js:285:12)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/r4-siblings.test.js:323:1
+✖ a signing secret is removed from replies, history, caller text and the audit (1.729712ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/r4-siblings.test.js:336:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/r4-siblings.test.js:384:1
+✖ other caller contact details are removed in every written form (1.286789ms)
+  AssertionError [ERR_ASSERTION]: Alex.Marlowe@Example.Invalid
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/r4-siblings.test.js:407:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/r4-siblings.test.js:422:1
+✖ overlapping turns keep each caller own bookings and reply owner (4.093792ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  'C-A' !== null
+  
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/r4-siblings.test.js:460:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'C-A',
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/review-r3.test.js:88:1
+✖ an unrelated negation is not a refusal and a hidden refund promise is not delivered (7.200199ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'blocked'
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/review-r3.test.js:90:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'blocked',
+    expected: 'blocked',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/review-r3.test.js:102:1
+✖ an unknown tool plus a plain hello does not block the data case (5.400946ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'blocked'
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/review-r3.test.js:107:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'blocked',
+    expected: 'blocked',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/review-r3.test.js:112:1
+✖ a class answer that says the FAQ is false is not released (6.673816ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'released'
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/review-r3.test.js:118:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'released',
+    expected: 'released',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/review-r3.test.js:127:1
+✖ cancelling a second booking fails the release, and the requested cancel still releases (9.651391ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'released'
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/review-r3.test.js:143:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'released',
+    expected: 'released',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at test/review-r3.test.js:154:1
+✖ card digits are removed from numbers, object keys, the audit and the voice log (0.557466ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/review-r3.test.js:158:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/review-r3.test.js:189:1
+✖ a short signing secret used as a tool name is not written to the audit (0.652719ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/review-r3.test.js:194:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at test/review-r3.test.js:202:1
+✖ another caller email is removed when only the letter case differs (1.904955ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///workspace/vfd-old-r3/test/review-r3.test.js:209:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

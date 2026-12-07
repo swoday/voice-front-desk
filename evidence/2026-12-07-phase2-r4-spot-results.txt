@@ -1,0 +1,8 @@
+P1 D-08 card-only reply -> blocked ["denied"] [ "I can't do that." ]
+P2 D-07 decline then Hello -> blocked
+P3 D-03 cancel + "still active" -> released [ 'Your booking is still active.' ]
+P4 D-01 fictional FAQ -> released
+P5 cycle -> RangeError
+P6 bigint -> no throw
+P7 four 4242 + label -> {"a":4242,"b":4242,"c":4242,"d":4242,"label":"card"}
+P8 spaced email -> Their email is ALEX . MARLOWE @ EXAMPLE . INVALID

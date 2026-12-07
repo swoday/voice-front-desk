@@ -1,0 +1,10 @@
+cli-usage @ Mon 07 Dec 12:32 GMT
+CLI     Plan window            Used     Remaining  Resets (UK time)              Note
+------  ---------------------  -------  ---------  ----------------------------  ----------------------------------------------
+claude  weekly (all models)    2%       98%        Dec 12, 11pm (Europe/London)
+claude  weekly (Fable)         0%       100%       Dec 12, 11pm (Europe/London)
+claude  5h session             unknown  unknown    unknown                       not reported by /usage right now
+agy     all                    unknown  unknown    unknown                       read failed: KeyError
+codex   weekly (plan prolite)  5%       95%        Thu 10 Dec 09:19 GMT
+codex   5h (plan prolite)      unknown  unknown    unknown                       no 5h window reported for this plan
+grok    all                    unknown  unknown    unknown                       not logged in; no headless usage command found
