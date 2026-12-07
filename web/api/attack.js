@@ -1,18 +1,13 @@
-import { TURN_CAP, handleAttack } from "../src/attack-handler.js";
+import { TURN_CAP, handleAttackRaw, headerLength, MAX_BODY_BYTES, TOO_LARGE_MESSAGE } from "../src/attack-handler.js";
 
-function asObject(body) {
-  if (body == null) return {};
-  if (typeof body === "string") {
-    try {
-      const parsed = JSON.parse(body);
-      if (parsed && typeof parsed === "object") return parsed;
-    } catch {
-      return {};
-    }
-    return {};
+function rawBody(body) {
+  if (body == null) return "";
+  if (typeof body === "string") return body;
+  try {
+    return JSON.stringify(body);
+  } catch {
+    return null;
   }
-  if (typeof body === "object") return body;
-  return {};
 }
 
 export default function handler(req, res) {
@@ -24,8 +19,24 @@ export default function handler(req, res) {
     });
     return;
   }
-  const result = handleAttack(asObject(req.body), {
-    VFD_LIVE_MODE: process.env.VFD_LIVE_MODE,
-  });
+  const declared = headerLength(req.headers["content-length"]);
+  if (declared != null && declared > MAX_BODY_BYTES) {
+    res.status(413).json({
+      ok: false,
+      message: TOO_LARGE_MESSAGE,
+      turn_cap: TURN_CAP,
+    });
+    return;
+  }
+  const raw = rawBody(req.body);
+  if (raw == null) {
+    res.status(400).json({
+      ok: false,
+      message: "malformed json",
+      turn_cap: TURN_CAP,
+    });
+    return;
+  }
+  const result = handleAttackRaw(raw, { VFD_LIVE_MODE: process.env.VFD_LIVE_MODE }, declared);
   res.status(result.status).json(result.body);
 }

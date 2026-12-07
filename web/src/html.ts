@@ -23,11 +23,6 @@ export function formatUsdExact(amount: number): string {
   return "$" + trimZeros(amount.toFixed(8));
 }
 
-export function formatGbp(amount: number): string {
-  const digits = Number.isInteger(amount) ? 0 : 2;
-  return "£" + amount.toFixed(digits);
-}
-
 function trimZeros(value: string): string {
   return value.replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
 }

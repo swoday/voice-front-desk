@@ -29,6 +29,27 @@ test("public site files do not use em or en dashes", () => {
   assert.deepEqual(bad, []);
 });
 
+test("public site files do not use banned names", () => {
+  const banned = [
+    ["C", "A", "I", "C"].join(""),
+    ["Math", "Works"].join(""),
+    ["Du", "y"].join(""),
+    ["Ngu", "yen"].join(""),
+  ];
+  const joined = ["fo", "rge"].join("");
+  const files = [];
+  filesIn(root, outFiles(files));
+  const bad = [];
+  for (const file of files) {
+    if (skipExt.has(file.slice(file.lastIndexOf(".")))) continue;
+    if (file.endsWith("package-lock.json")) continue;
+    const text = readFileSync(file, "utf8");
+    if (banned.some((word) => text.includes(word))) bad.push(file);
+    if (new RegExp("\\b" + joined + "\\b", "i").test(text)) bad.push(file);
+  }
+  assert.deepEqual(bad, []);
+});
+
 function outFiles(files) {
   return files;
 }

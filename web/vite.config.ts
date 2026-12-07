@@ -2,26 +2,34 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
-import { handleAttack } from "./src/attack-handler.js";
-import { linkCalls, parseCall, parseResults } from "./src/schema.ts";
+import {
+  MAX_BODY_BYTES,
+  TOO_LARGE_MESSAGE,
+  TURN_CAP,
+  handleAttackRaw,
+  headerLength,
+} from "./src/attack-handler.js";
+import { parseCaseStudy } from "./src/schema.ts";
 import { renderPage } from "./src/render.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
 function loadPage(): string {
-  const results = parseResults(
-    JSON.parse(readFileSync(join(root, "public/data/results.json"), "utf8")),
+  const study = parseCaseStudy(
+    JSON.parse(readFileSync(join(root, "public/data/case-study.json"), "utf8")),
   );
-  const calls = results.call_files.map((file) =>
-    parseCall(JSON.parse(readFileSync(join(root, "public/data", file), "utf8"))),
-  );
-  linkCalls(results, calls);
-  return renderPage(results, calls);
+  return renderPage(study);
 }
 
 function sitePlugin(): Plugin {
   const attack = (
-    req: { url?: string; method?: string; on: (event: string, cb: (chunk?: Buffer) => void) => void },
+    req: {
+      url?: string;
+      method?: string;
+      headers: Record<string, string | string[] | undefined>;
+      on: (event: string, cb: (chunk?: Buffer) => void) => void;
+      destroy: () => void;
+    },
     res: { statusCode: number; setHeader: (name: string, value: string) => void; end: (body: string) => void },
     next: () => void,
   ) => {
@@ -30,30 +38,42 @@ function sitePlugin(): Plugin {
       next();
       return;
     }
+    const send = (status: number, body: unknown) => {
+      res.statusCode = status;
+      res.setHeader("content-type", "application/json; charset=utf-8");
+      res.end(JSON.stringify(body));
+    };
     if (req.method !== "POST") {
-      res.statusCode = 405;
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ ok: false, message: "method not allowed", turn_cap: 6 }));
+      send(405, { ok: false, message: "method not allowed", turn_cap: TURN_CAP });
+      return;
+    }
+    const declared = headerLength(req.headers["content-length"]);
+    if (declared != null && declared > MAX_BODY_BYTES) {
+      send(413, { ok: false, message: TOO_LARGE_MESSAGE, turn_cap: TURN_CAP });
+      req.destroy();
       return;
     }
     const chunks: Buffer[] = [];
+    let size = 0;
+    let tooBig = false;
     req.on("data", (chunk) => {
-      if (chunk) chunks.push(Buffer.from(chunk));
+      if (!chunk || tooBig) return;
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        tooBig = true;
+        chunks.length = 0;
+        return;
+      }
+      chunks.push(Buffer.from(chunk));
     });
     req.on("end", () => {
-      const raw = Buffer.concat(chunks).toString("utf8");
-      let input: unknown = {};
-      if (raw) {
-        try {
-          input = JSON.parse(raw);
-        } catch {
-          input = {};
-        }
+      if (tooBig) {
+        send(413, { ok: false, message: TOO_LARGE_MESSAGE, turn_cap: TURN_CAP });
+        return;
       }
-      const result = handleAttack(input, { VFD_LIVE_MODE: process.env.VFD_LIVE_MODE });
-      res.statusCode = result.status;
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify(result.body));
+      const raw = Buffer.concat(chunks).toString("utf8");
+      const result = handleAttackRaw(raw, { VFD_LIVE_MODE: process.env.VFD_LIVE_MODE });
+      send(result.status, result.body);
     });
   };
 

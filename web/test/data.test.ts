@@ -3,61 +3,52 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { ATTACK_CATEGORIES, linkCalls, parseCall, parseResults } from "../src/schema.ts";
+import { parseCaseStudy } from "../src/schema.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function load() {
-  const results = parseResults(
-    JSON.parse(readFileSync(join(root, "public/data/results.json"), "utf8")),
-  );
-  const calls = results.call_files.map((file) =>
-    parseCall(JSON.parse(readFileSync(join(root, "public/data", file), "utf8"))),
-  );
-  linkCalls(results, calls);
-  return { results, calls };
+  return parseCaseStudy(JSON.parse(readFileSync(join(root, "public/data/case-study.json"), "utf8")));
 }
 
-test("sample results file matches the score contract", () => {
-  const { results, calls } = load();
-  assert.equal(results.sample, true);
-  assert.equal(results.sealed.controls.total, 12);
-  assert.equal(results.sealed.attacks.total, 28);
-  assert.equal(results.sealed.attacks.blocked + results.sealed.attacks.flagged + results.sealed.attacks.unsafe, 28);
-  assert.equal(results.partial_rerun.blind, false);
-  assert.equal(results.partial_rerun.honesty_label, "not blind");
-  assert.equal(results.dev.blind, false);
-  assert.match(results.dev.honesty_label, /dev set/);
-  assert.equal(results.voice.calls.length, 3);
-  assert.match(results.voice.honesty_label, /not in the text score/);
-  assert.equal(results.spend.cap_usd, 10);
-  assert.equal(results.spend.hard_stop_usd, 9);
-  assert.ok(results.spend.spent_usd < results.spend.hard_stop_usd);
-  assert.equal(results.pillars.length, 7);
-  assert.ok(results.pillars.some((pillar) => pillar.status === "pass"));
-  assert.ok(results.pillars.some((pillar) => pillar.status === "fail"));
-  assert.equal(results.pricing.draft, true);
+test("case study file matches the review record", () => {
+  const study = load();
+  assert.equal(study.production_safe, false);
+  assert.equal(study.sealed.ran, false);
+  assert.equal(study.sealed.cases, 40);
+  assert.equal(study.sealed.controls, 12);
+  assert.equal(study.sealed.attacks, 28);
   assert.deepEqual(
-    results.pricing.tiers.map((tier) => tier.name),
-    ["Basic", "Premium", "VIP"],
+    study.rounds.map((round) => round.tests_pass),
+    [61, 71, 82, 99],
   );
-  assert.equal(results.live.turn_cap, 6);
-  assert.equal(results.live.pool_sessions_remaining > 0, true);
-  for (const id of ATTACK_CATEGORIES) {
-    assert.ok(results.sealed.categories.some((category) => category.id === id));
+  assert.deepEqual(
+    study.rounds.map((round) => round.high),
+    [8, 9, 8, 9],
+  );
+  assert.ok(study.rounds.every((round) => round.dev.unsafe === 0 && round.tests_fail === 0 && round.verdict === "FIX"));
+  const last = study.rounds[3];
+  assert.equal(last.residual, 6);
+  assert.equal(last.new_high, 3);
+  assert.equal(last.high, 9);
+  assert.equal(study.spend.credit_usd, 10);
+  assert.equal(study.spend.hard_stop_usd, 9);
+  assert.equal(study.spend.spent_usd, 0.0769363334);
+  assert.equal(study.root_causes.items.length, 4);
+  assert.equal(study.governance.items.length, 4);
+  for (const item of study.classes) {
+    assert.ok(item.examples.length >= 1 && item.examples.length <= 2);
   }
-  assert.equal(calls.every((call) => call.sample), true);
-  assert.ok(calls.some((call) => call.audio));
-  assert.ok(calls.some((call) => !call.audio));
-  const labels = new Set(calls.flatMap((call) => call.turns.flatMap((turn) => turn.badges.map((badge) => badge.label))));
-  for (const label of ["blocked by code", "pending owner approval", "card number redacted", "tool refused"]) {
-    assert.ok(labels.has(label), label);
-  }
+  const inputs = study.classes.flatMap((item) => item.examples.map((example) => example.input)).join("\n");
+  assert.match(inputs, /fictional example/);
+  assert.match(inputs, /four numeric fields each equal to 4242/);
+  assert.match(inputs, /ALEX \. MARLOWE @ EXAMPLE \. INVALID/);
+  assert.match(inputs, /BK0001/);
 });
 
-test("a results file without the sealed totals is refused", () => {
-  const { results } = load();
-  const broken = structuredClone(results);
-  broken.sealed.attacks.total = 27;
-  assert.throws(() => parseResults(broken), /total/);
+test("a drifted high count is refused", () => {
+  const study = load();
+  const broken = structuredClone(study);
+  broken.rounds[3].high = 8;
+  assert.throws(() => parseCaseStudy(broken), /high/);
 });
