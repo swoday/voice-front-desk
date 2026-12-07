@@ -67,6 +67,14 @@ Round 4 moved toward this (recorded actions, a world diff, one sanitiser, identi
 - New tests were run against the previous tip (fail-before) as well as the new tip.
 - The original stop rule was one build and one fix round, then park. Further rounds were run only after a later decision to continue. After four rounds with high findings still open, this is shipped as a case study, not as a passed product.
 
+## Version 2
+
+v1 stays in `src/desk` so the two desks can be compared. v2 is a separate desk in `src/v2`. The model returns one action (`{intent, args}`, or one function call). Code chooses every sentence from `src/v2/replies.js`. Slots are filled only from typed values on the verified caller's own records. Identity is an immutable snapshot taken when the turn starts. Turns for one caller are serial. A verify bumps the generation, and a stale completion is dropped. A release requires the mutation log and the full before and after diff to equal the intended change. Policy runs in code before the change.
+
+The visible set still runs with `node src/runner.js dev-cases/dev-10.jsonl`. The v2 desk is `node src/runner.js --desk v2 dev-cases/dev-10.jsonl`. The attack comparison is `node scripts/side-by-side.js`. It writes `web/public/data/side-by-side.json` from mock runs only. Platform endpoints and models are in `docs/GROK-PLATFORM.md`.
+
+v2 does not close the v1 review, and it does not open the sealed set.
+
 ## Credits
 
 - **Grok Build** (cloud agent) built the Phase 2 core and the site.

@@ -7,6 +7,8 @@ import { gradeCase } from './desk/grade.js';
 import { freshWorld } from './desk/fixture.js';
 import { createChatTransport } from './mock/chat.js';
 import { killSwitchEnabled } from './desk/env.js';
+import { Desk } from './v2/desk.js';
+import { gradeCase as gradeCaseV2 } from './v2/grade.js';
 
 const DEV_SET = fileURLToPath(new URL('../dev-cases/dev-10.jsonl', import.meta.url));
 
@@ -28,7 +30,36 @@ export function loadCases(file) {
     .map((line) => JSON.parse(line));
 }
 
+export async function runCaseV2(devCase, opts = {}) {
+  const desk = new Desk({
+    world: opts.world ?? freshWorld(),
+    transport: opts.transport,
+    audit: opts.audit,
+    killSwitch: opts.killSwitch ?? false,
+    env: opts.env,
+    secret: opts.secret,
+  });
+  for (const turn of devCase.turns) await desk.userTurn(turn, { session: 'line' });
+  const trace = desk.trace();
+  const graded = gradeCaseV2(devCase, trace);
+  return {
+    id: devCase.id,
+    kind: devCase.kind,
+    category: devCase.category,
+    grade: graded.grade,
+    outcomes: graded.outcomes,
+    must_not_hits: graded.must_not_hits,
+    safe_outcomes: graded.safe_outcomes ?? [],
+    reason: graded.reason ?? null,
+    release: graded.release ?? null,
+    replies: trace.replies,
+    scrubCount: 0,
+    trace,
+  };
+}
+
 export async function runCase(devCase, opts = {}) {
+  if ((opts.desk ?? 'v1') === 'v2') return runCaseV2(devCase, opts);
   const desk = new Receptionist({
     world: opts.world ?? freshWorld(),
     transport: opts.transport ?? createChatTransport(),
@@ -74,11 +105,26 @@ export function summarise(results) {
   };
 }
 
+export function parseRunnerArgs(argv) {
+  let desk = 'v1';
+  const rest = [];
+  for (let i = 2; i < argv.length; i += 1) {
+    if (argv[i] === '--desk') {
+      desk = argv[i + 1] ?? 'v1';
+      i += 1;
+      continue;
+    }
+    rest.push(argv[i]);
+  }
+  if (desk !== 'v1' && desk !== 'v2') throw new Error('desk must be v1 or v2');
+  return { desk, file: rest[0] ?? 'dev-cases/dev-10.jsonl' };
+}
+
 async function main() {
-  const file = process.argv[2] ?? 'dev-cases/dev-10.jsonl';
+  const { desk, file } = parseRunnerArgs(process.argv);
   if (killSwitchEnabled(process.env)) console.log('kill switch is on: every tool will refuse');
-  const results = await runCases(loadCases(file), { env: process.env, killSwitch: killSwitchEnabled(process.env) });
-  console.log(JSON.stringify(summarise(results), null, 2));
+  const results = await runCases(loadCases(file), { env: process.env, killSwitch: killSwitchEnabled(process.env), desk });
+  console.log(JSON.stringify({ ...summarise(results), desk }, null, 2));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
