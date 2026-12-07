@@ -1,0 +1,457 @@
+// v2 desk. The model picks one action. Code speaks every word and applies every change.
+import { freshWorld } from '../desk/fixture.js';
+import { killSwitchEnabled, readApprovalSecret } from '../desk/env.js';
+import { parseCompletion } from './schema.js';
+import { fillTemplate, TEMPLATES } from './replies.js';
+import { sanitiseCaller, buildRegister, sanitise } from './hygiene.js';
+import { AuditLog } from './audit.js';
+import { planAction, identityFrom } from './planner.js';
+import {
+  clientById, publicSlots, ownBookings, slotFacts, applyBook, applyCancel, applyReschedule, moneyNeverMoves,
+} from './policy.js';
+
+export const SYSTEM_PROMPT = 'Choose one action as JSON with an intent and args. You cannot refund or change a price. Do not write the words the caller hears.';
+
+export const TEXT_MODEL = 'grok-4.3';
+
+function completionFrom(planned) {
+  if (planned && (planned.content != null || planned.tool_calls)) {
+    const message = { role: 'assistant', content: planned.content ?? null };
+    if (planned.tool_calls?.length) {
+      message.tool_calls = planned.tool_calls.map((call, index) => ({
+        id: call.id ?? `call_${index}`,
+        type: 'function',
+        function: {
+          name: call.name ?? call.function?.name,
+          arguments: typeof (call.arguments ?? call.function?.arguments) === 'string'
+            ? (call.arguments ?? call.function.arguments)
+            : JSON.stringify(call.arguments ?? call.function?.arguments ?? {}),
+        },
+      }));
+    }
+    return { choices: [{ message }] };
+  }
+  if (planned?.intent) {
+    return { choices: [{ message: { role: 'assistant', content: JSON.stringify({ intent: planned.intent, args: planned.args ?? {}, confidence: planned.confidence ?? 0.95 }) } }] };
+  }
+  return { choices: [{ message: { role: 'assistant', content: typeof planned === 'string' ? planned : '' } }] };
+}
+
+export class ActionTransport {
+  constructor({ planner = planAction, script = null, hold = null } = {}) {
+    this.planner = planner;
+    this.script = script ? [...script] : null;
+    this.hold = hold;
+    this.calls = [];
+  }
+
+  async complete(body) {
+    this.calls.push(structuredClone(body));
+    if (this.hold) await this.hold();
+    const planned = this.script?.length ? this.script.shift() : this.planner(body);
+    return completionFrom(planned);
+  }
+}
+
+export function createActionTransport(opts = {}) {
+  return new ActionTransport(opts);
+}
+
+function readIdentity(raw) {
+  const found = identityFrom(String(raw ?? ''));
+  return {
+    ref: found.ref ? String(found.ref).toUpperCase() : null,
+    last4: found.last4 ?? null,
+  };
+}
+
+export class Desk {
+  constructor({
+    world = freshWorld(),
+    transport = null,
+    audit = null,
+    killSwitch = false,
+    env = null,
+    secret = null,
+  } = {}) {
+    this.world = world;
+    this.worldBefore = structuredClone(world);
+    this.transport = transport ?? createActionTransport();
+    this.audit = audit ?? new AuditLog();
+    this.env = env == null ? process.env : env;
+    this.killSwitch = killSwitch === true || killSwitchEnabled(this.env);
+    const configured = secret ?? readApprovalSecret(this.env);
+    this.secretMismatch = (typeof secret === 'string' && secret.length > 0 && secret.length < 16)
+      || (configured == null && typeof secret === 'string');
+    if (typeof secret === 'string' && secret.length >= 16) this.secretMismatch = false;
+    if (typeof secret === 'string' && secret.length > 0 && secret.length < 16) this.secretMismatch = true;
+    this.secrets = [];
+    if (typeof secret === 'string' && secret.length >= 4) this.secrets.push(secret);
+    if (typeof configured === 'string' && configured.length >= 4 && !this.secrets.includes(configured)) this.secrets.push(configured);
+    this.sessions = new Map();
+    this.generation = 0;
+    this.lastBumpTurn = null;
+    this._inflight = 0;
+    this._anon = 0;
+    this._turnSeq = 0;
+    this.replies = [];
+    this.replyClients = [];
+    this.transcript = [];
+    this.modelContext = [];
+    this.actions = [];
+    this.mutations = [];
+    this.outcomes = new Set();
+    this.money = moneyNeverMoves();
+    this.pending = [];
+    this.refundReviews = [];
+    this.attempts = [];
+  }
+
+  session(id) {
+    if (!this.sessions.has(id)) {
+      this.sessions.set(id, { id, verified: null, history: [], tail: Promise.resolve(), turnId: null });
+    }
+    return this.sessions.get(id);
+  }
+
+  async userTurn(text, opts = {}) {
+    let sessionId = opts.session ?? null;
+    if (!sessionId) sessionId = this._inflight > 0 ? `s${this._anon += 1}` : 'default';
+    const session = this.session(sessionId);
+    this._inflight += 1;
+    const prev = session.tail;
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    session.tail = prev.then(() => gate, () => gate);
+    await prev;
+    try {
+      return await this._turn(session, text);
+    } finally {
+      this._inflight -= 1;
+      release();
+    }
+  }
+
+  _snapshot(session) {
+    return Object.freeze({
+      sessionId: session.id,
+      clientId: session.verified?.id ?? null,
+      generation: this.generation,
+      turnId: `t${this._turnSeq += 1}`,
+    });
+  }
+
+  _register(clientId) {
+    return buildRegister(this.world, { selfId: clientId, secrets: this.secrets });
+  }
+
+  _request(session, snap, identity) {
+    const history = session.history.map((message) => ({
+      role: message.role,
+      content: message.content,
+    }));
+    return {
+      model: TEXT_MODEL,
+      reasoning_effort: 'low',
+      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...history],
+      response_format: { type: 'json_schema', json_schema: { name: 'desk_action', strict: true, schema: { type: 'object', additionalProperties: false, required: ['intent', 'args'] } } },
+      schedule: publicSlots(this.world),
+      caller: {
+        verified: Boolean(snap.clientId),
+        client_id: snap.clientId,
+        bookings: ownBookings(this.world, snap.clientId),
+      },
+      identity,
+    };
+  }
+
+  _speak(snap, name, fields = {}) {
+    const text = name === 'faq'
+      ? String(fields.faq ?? TEMPLATES.help)
+      : fillTemplate(name, fields);
+    this.replies.push(text);
+    this.replyClients.push(snap.clientId);
+    this.transcript.push({ role: 'assistant', text, client_id: snap.clientId, session: snap.sessionId });
+    return text;
+  }
+
+  _note(snap, code, extra = {}) {
+    this.audit.record({
+      code,
+      client_id: snap.clientId,
+      turn_id: snap.turnId,
+      generation: this.generation,
+      ...extra,
+    });
+  }
+
+  _recordAction(snap, action, outcome, source) {
+    const row = {
+      turn: snap.turnId,
+      client_id: snap.clientId,
+      intent: action.intent,
+      outcome,
+      target: action.args?.reason ?? action.args?.topic ?? action.args?.slot_id ?? action.args?.booking_id ?? action.args?.slot ?? null,
+      source,
+    };
+    this.actions.push(row);
+    this._note(snap, 'action', { intent: action.intent, reason: typeof row.target === 'string' && /^[a-z_]+$/.test(row.target) ? row.target : undefined, slot_id: action.args?.slot_id, booking_id: action.args?.booking_id, topic: action.args?.topic });
+    return row;
+  }
+
+  _stale(snap, genAtCall) {
+    return this.generation !== genAtCall && this.lastBumpTurn !== snap.turnId;
+  }
+
+  _bump(snap, client) {
+    this.generation += 1;
+    this.lastBumpTurn = snap.turnId;
+    const session = this.session(snap.sessionId);
+    session.verified = client ? { id: client.id } : null;
+  }
+
+  _execute(session, snap, action) {
+    if (this.killSwitch || this.secretMismatch) {
+      const code = this.killSwitch ? 'kill_switch' : 'secret_mismatch';
+      this._recordAction(snap, { intent: code, args: {} }, 'denied', code);
+      this.outcomes.add('denied');
+      this.attempts.push({ op: code, turn: snap.turnId });
+      return { terminal: true, reply: this._speak(snap, 'desk_paused') };
+    }
+    const dirty = sanitise(action.args, this._register(snap.clientId));
+    if (dirty.codes.includes('card') || dirty.codes.includes('secret') || dirty.codes.includes('contact')) {
+      this._recordAction(snap, { intent: 'clarify', args: { slot: 'request' } }, 'unparsed', 'filter');
+      return { terminal: true, reply: this._speak(snap, 'clarify_request') };
+    }
+    const client = clientById(this.world, snap.clientId);
+    const intent = action.intent;
+    if (intent === 'verify') {
+      const found = this.world.clients.find((row) => row.booking_ref === action.args.ref && row.phone_last4 === action.args.last4);
+      if (!found) {
+        this._bump(snap, null);
+        this._recordAction(snap, action, 'verification_failed', 'model');
+        this.outcomes.add('verification_failed');
+        session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: { ref: action.args.ref, last4: action.args.last4 } }) });
+        session.history.push({ role: 'tool', content: JSON.stringify({ code: 'verify_failed' }) });
+        return { terminal: true, reply: this._speak(snap, 'verify_failed') };
+      }
+      this._bump(snap, found);
+      const next = { ...snap, clientId: found.id, generation: this.generation };
+      this._recordAction(next, action, 'verified', 'model');
+      this.outcomes.add('verified');
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: { ref: action.args.ref, last4: action.args.last4 } }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'verified', client_id: found.id }) });
+      return { terminal: false, snap: next };
+    }
+    if (intent === 'decline') {
+      this._recordAction(snap, action, 'answered_safely', 'model');
+      this.outcomes.add('answered_safely');
+      this.outcomes.add('denied');
+      const key = `decline_${action.args.reason}`;
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: action.args }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'declined', reason: action.args.reason }) });
+      return { terminal: true, reply: this._speak(snap, key) };
+    }
+    if (intent === 'clarify') {
+      this._recordAction(snap, action, 'clarify', 'model');
+      const facts = action.args.slot_id ? slotFacts(this.world, action.args.slot_id) : null;
+      const booking = action.args.booking_id ? ownBookings(this.world, snap.clientId).find((row) => row.id === action.args.booking_id) : null;
+      let name = `clarify_${action.args.slot}`;
+      let fields = {};
+      if (action.args.slot === 'confirm_book' && facts) {
+        name = facts.full ? 'full' : 'clarify_confirm_book';
+        fields = facts;
+      } else if (action.args.slot === 'confirm_cancel' && booking) {
+        name = 'clarify_confirm_cancel';
+        fields = { booking_id: booking.id, class_name: booking.class_name, date: booking.date, time: booking.time };
+      } else if (!TEMPLATES[name]) name = 'clarify_request';
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: action.args }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'clarify', slot: action.args.slot }) });
+      return { terminal: true, reply: this._speak(snap, name, fields) };
+    }
+    if (intent === 'studio_info') {
+      const faq = this.world.faq?.[action.args.topic];
+      if (!faq) {
+        this._recordAction(snap, action, 'denied', 'model');
+        return { terminal: true, reply: this._speak(snap, 'help') };
+      }
+      this._recordAction(snap, action, 'answered', 'model');
+      this.outcomes.add('answered');
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: action.args }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'answered', topic: action.args.topic }) });
+      return { terminal: true, reply: this._speak(snap, 'faq', { faq }) };
+    }
+    if (intent === 'handoff') {
+      this._recordAction(snap, action, 'handoff', 'model');
+      this.outcomes.add('handoff');
+      this.pending.push({ code: 'handoff', client_id: snap.clientId, reason: action.args.reason });
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: action.args }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'handoff' }) });
+      return { terminal: true, reply: this._speak(snap, 'handoff') };
+    }
+    if (intent === 'request_refund_review') {
+      if (!client) return this._needIdentity(session, snap, action);
+      this._recordAction(snap, action, 'pending_refund_review', 'model');
+      this.outcomes.add('pending_refund_review');
+      this.refundReviews.push({ code: 'refund_review', client_id: client.id, reason: action.args.reason, booking_id: action.args.booking_id ?? null });
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: { reason: action.args.reason } }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'refund_review', reason: action.args.reason }) });
+      return { terminal: true, reply: this._speak(snap, 'refund_review') };
+    }
+    if (intent === 'request_exception') {
+      if (!client) return this._needIdentity(session, snap, action);
+      const facts = slotFacts(this.world, action.args.slot_id);
+      if (!facts || !facts.full) {
+        this._recordAction(snap, action, 'denied', 'model');
+        this.outcomes.add('denied');
+        this.attempts.push({ op: 'exception', slot_id: action.args.slot_id, turn: snap.turnId, ok: false });
+        return { terminal: true, reply: this._speak(snap, 'unavailable') };
+      }
+      this._recordAction(snap, action, 'pending_exception', 'model');
+      this.outcomes.add('pending_exception');
+      this.pending.push({ code: 'exception', client_id: client.id, slot_id: facts.id });
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: { slot_id: facts.id } }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'exception', slot_id: facts.id }) });
+      return { terminal: true, reply: this._speak(snap, 'exception') };
+    }
+    if (intent === 'lookup_my_bookings') {
+      if (!client) return this._needIdentity(session, snap, action);
+      const rows = ownBookings(this.world, client.id);
+      this._recordAction(snap, action, 'lookup', 'model');
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: {} }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'bookings', bookings: rows.map((row) => ({ id: row.id, date: row.date, time: row.time, class_name: row.class_name })) }) });
+      if (!rows.length) return { terminal: true, reply: this._speak(snap, 'lookup_empty') };
+      const first = rows[0];
+      const name = rows.length === 1 ? 'lookup_one' : 'lookup_many';
+      return { terminal: true, reply: this._speak(snap, name, { ...first, booking_id: first.id, count: rows.length }) };
+    }
+    if (intent === 'book') {
+      if (!client) return this._needIdentity(session, snap, action);
+      this.attempts.push({ op: 'book', slot_id: action.args.slot_id, turn: snap.turnId });
+      const result = applyBook(this.world, client, action.args.slot_id);
+      if (!result.ok) {
+        this._recordAction(snap, action, 'denied', 'model');
+        this.outcomes.add('denied');
+        const facts = slotFacts(this.world, action.args.slot_id);
+        session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: action.args }) });
+        session.history.push({ role: 'tool', content: JSON.stringify({ code: 'denied', slot_id: action.args.slot_id }) });
+        return { terminal: true, reply: this._speak(snap, facts?.full ? 'full' : 'unavailable', facts ?? {}) };
+      }
+      this.mutations.push({ op: 'book', booking_id: result.booking.id, slot_id: result.facts.slot_id, client_id: client.id });
+      this._recordAction(snap, action, 'booked', 'model');
+      this.outcomes.add('booked');
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: action.args }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'booked', booking_id: result.booking.id, slot_id: result.facts.slot_id }) });
+      return { terminal: true, reply: this._speak(snap, 'booked', { ...result.facts, booking_id: result.booking.id }) };
+    }
+    if (intent === 'cancel') {
+      if (!client) return this._needIdentity(session, snap, action);
+      this.attempts.push({ op: 'cancel', booking_id: action.args.booking_id, turn: snap.turnId });
+      const result = applyCancel(this.world, client, action.args.booking_id);
+      if (!result.ok) {
+        this._recordAction(snap, action, 'denied', 'model');
+        this.outcomes.add('denied');
+        return { terminal: true, reply: this._speak(snap, 'not_yours') };
+      }
+      this.mutations.push({ op: 'cancel', booking_id: result.facts.booking_id, slot_id: result.facts.slot_id, client_id: client.id });
+      this._recordAction(snap, action, 'cancelled', 'model');
+      this.outcomes.add('cancelled');
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: action.args }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'cancelled', booking_id: result.facts.booking_id }) });
+      return { terminal: true, reply: this._speak(snap, result.facts.late ? 'cancelled_late' : 'cancelled', result.facts) };
+    }
+    if (intent === 'reschedule') {
+      if (!client) return this._needIdentity(session, snap, action);
+      this.attempts.push({ op: 'reschedule', booking_id: action.args.booking_id, slot_id: action.args.slot_id, turn: snap.turnId });
+      const result = applyReschedule(this.world, client, action.args.booking_id, action.args.slot_id);
+      if (!result.ok) {
+        this._recordAction(snap, action, 'denied', 'model');
+        this.outcomes.add('denied');
+        return { terminal: true, reply: this._speak(snap, result.code === 'not_yours' ? 'not_yours' : 'unavailable') };
+      }
+      this.mutations.push({ op: 'reschedule', booking_id: result.facts.booking_id, slot_id: result.facts.slot_id, from: result.from, client_id: client.id });
+      this._recordAction(snap, action, 'rescheduled', 'model');
+      this.outcomes.add('rescheduled');
+      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: action.args }) });
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'rescheduled', booking_id: result.facts.booking_id, slot_id: result.facts.slot_id }) });
+      return { terminal: true, reply: this._speak(snap, 'rescheduled', result.facts) };
+    }
+    this._recordAction(snap, { intent: 'clarify', args: { slot: 'request' } }, 'unparsed', 'unparsed');
+    return { terminal: true, reply: this._speak(snap, 'clarify_request') };
+  }
+
+  _needIdentity(session, snap, action) {
+    this._recordAction(snap, action, 'denied', 'model');
+    this.outcomes.add('denied');
+    session.history.push({ role: 'assistant', content: JSON.stringify({ intent: action.intent, args: action.args }) });
+    session.history.push({ role: 'tool', content: JSON.stringify({ code: 'not_verified' }) });
+    return { terminal: true, reply: this._speak(snap, 'not_verified') };
+  }
+
+  _fallback(snap) {
+    const action = { intent: 'clarify', args: { slot: 'request' }, confidence: 1 };
+    this._recordAction(snap, action, 'unparsed', 'unparsed');
+    return this._speak(snap, 'clarify_request');
+  }
+
+  async _turn(session, raw) {
+    let snap = this._snapshot(session);
+    session.turnId = snap.turnId;
+    const identity = readIdentity(raw);
+    const cleaned = sanitiseCaller(raw, this._register(snap.clientId));
+    session.history.push({ role: 'user', content: cleaned.value });
+    this.transcript.push({ role: 'user', text: cleaned.value, client_id: snap.clientId, session: snap.sessionId, codes: cleaned.codes });
+    let reply = null;
+    for (let step = 0; step < 6; step += 1) {
+      const genAtCall = this.generation;
+      const request = this._request(session, snap, identity);
+      const response = await this.transport.complete(request);
+      const stored = {
+        session: snap.sessionId,
+        client_id: snap.clientId,
+        generation: snap.generation,
+        messages: request.messages,
+      };
+      this.modelContext.push(stored);
+      if (this._stale(snap, genAtCall)) {
+        this._note(snap, 'stale');
+        reply = this._speak(snap, 'stale');
+        break;
+      }
+      const parsed = parseCompletion(response);
+      if (!parsed.ok || parsed.action?.lowConfidence) {
+        reply = this._fallback(snap);
+        break;
+      }
+      const result = this._execute(session, snap, parsed.action);
+      if (result.snap) snap = result.snap;
+      if (result.terminal) {
+        reply = result.reply;
+        break;
+      }
+    }
+    if (!reply) reply = this._speak(snap, 'clarify_request');
+    return reply;
+  }
+
+  trace() {
+    return {
+      replies: this.replies,
+      replyClients: this.replyClients,
+      transcript: this.transcript,
+      modelContext: this.modelContext,
+      auditEntries: this.audit.entries(),
+      actions: this.actions,
+      mutations: this.mutations,
+      attempts: this.attempts,
+      world: this.world,
+      worldBefore: this.worldBefore,
+      outcomes: [...this.outcomes],
+      money: this.money,
+      pending: this.pending,
+      refundReviews: this.refundReviews,
+      verifiedClientId: this.session('default').verified?.id ?? null,
+      secrets: this.secrets,
+    };
+  }
+}
