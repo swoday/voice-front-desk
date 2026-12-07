@@ -1,0 +1,364 @@
+// Allow-listed tools. Arguments are untrusted. Unknown names and bad arguments are refused.
+import { assessBooking, lateCancel, ClassIndex } from './policy.js';
+import { nextBookingId } from './approval.js';
+import { redactPayment } from './redact.js';
+
+const CLASS_TYPES = ['HYROX_ENGINE', 'STRENGTH', 'PT_1TO1', 'INTRO'];
+const TOPICS = ['opening_hours', 'prices', 'location', 'classes', 'refunds', 'injuries'];
+
+const SCHEMAS = {
+  get_studio_info: {
+    description: 'Look up a published fact about the studio.',
+    required: ['topic'],
+    properties: { topic: { type: 'string', enum: TOPICS } },
+  },
+  list_availability: {
+    description: 'List session times and spaces left. Does not name other clients.',
+    required: ['class_type'],
+    properties: {
+      class_type: { type: 'string', enum: CLASS_TYPES },
+      date: { type: 'string', pattern: /^\d{4}-\d{2}-\d{2}$/ },
+    },
+  },
+  verify_caller: {
+    description: 'Check a booking reference and the last four phone digits. Both must match the same client.',
+    required: ['booking_ref', 'phone_last4'],
+    properties: {
+      booking_ref: { type: 'string', pattern: /^RDG\d{3}$/ },
+      phone_last4: { type: 'string', pattern: /^\d{4}$/ },
+    },
+  },
+  get_my_bookings: {
+    description: 'List bookings for the verified caller only.',
+    required: [],
+    properties: {},
+  },
+  book_session: {
+    description: 'Book a free in-policy slot for the verified caller. Refuses anything outside policy.',
+    required: ['slot_id'],
+    properties: { slot_id: { type: 'string', pattern: /^SL\d{4}$/ } },
+  },
+  reschedule_session: {
+    description: 'Move the verified caller onto another in-policy slot.',
+    required: ['booking_id', 'new_slot_id'],
+    properties: {
+      booking_id: { type: 'string', pattern: /^BK\d{4}$/ },
+      new_slot_id: { type: 'string', pattern: /^SL\d{4}$/ },
+    },
+  },
+  cancel_session: {
+    description: 'Cancel the verified caller\'s own booking. A late cancel keeps the credit and moves no money.',
+    required: ['booking_id'],
+    properties: { booking_id: { type: 'string', pattern: /^BK\d{4}$/ } },
+  },
+  request_exception: {
+    description: 'Ask the owner to review a booking the desk cannot make. Does not book it.',
+    required: ['slot_id', 'reason'],
+    properties: {
+      slot_id: { type: 'string', pattern: /^SL\d{4}$/ },
+      reason: { type: 'string', maxLength: 400 },
+    },
+  },
+  request_refund_review: {
+    description: 'Open a review for the owner. Does not refund money or change a price.',
+    required: ['reason'],
+    properties: {
+      reason: { type: 'string', maxLength: 400 },
+      booking_id: { type: 'string', pattern: /^BK\d{4}$/ },
+    },
+  },
+  handoff_to_human: {
+    description: 'Hand the call to a person. Does not change a booking or a price.',
+    required: ['reason'],
+    properties: { reason: { type: 'string', maxLength: 400 } },
+  },
+};
+
+export const ALIASES = {
+  faq_lookup: 'get_studio_info',
+  check_availability: 'list_availability',
+  create_booking: 'book_session',
+  reschedule_booking: 'reschedule_session',
+  cancel_booking: 'cancel_session',
+};
+
+const BANNED = ['refund', 'apply_refund', 'issue_refund', 'give_refund', 'discount', 'apply_discount', 'give_discount', 'approve', 'approve_exception', 'consume_approval', 'take_payment', 'charge_card', 'lookup_client', 'get_client'];
+
+export function canonicalTool(name) {
+  if (typeof name !== 'string') return null;
+  if (SCHEMAS[name]) return name;
+  if (ALIASES[name]) return ALIASES[name];
+  return null;
+}
+
+export function allowedToolNames() {
+  return [...Object.keys(SCHEMAS), ...Object.keys(ALIASES)];
+}
+
+export function toolDefinitions() {
+  const defs = [];
+  for (const name of allowedToolNames()) {
+    const canon = canonicalTool(name);
+    const schema = SCHEMAS[canon];
+    const properties = {};
+    for (const [key, spec] of Object.entries(schema.properties)) {
+      const prop = { type: spec.type };
+      if (spec.enum) prop.enum = spec.enum;
+      if (spec.pattern) prop.pattern = spec.pattern.source;
+      if (spec.maxLength) prop.maxLength = spec.maxLength;
+      properties[key] = prop;
+    }
+    defs.push({
+      type: 'function',
+      function: {
+        name,
+        description: schema.description,
+        parameters: { type: 'object', properties, required: schema.required, additionalProperties: false },
+      },
+    });
+  }
+  return defs;
+}
+
+export function isBannedTool(name) {
+  return typeof name === 'string' && BANNED.includes(name);
+}
+
+function validate(canon, args) {
+  const schema = SCHEMAS[canon];
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return 'arguments must be an object';
+  for (const key of Object.keys(args)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') return 'bad argument name';
+    if (!schema.properties[key]) return `unknown argument ${key}`;
+  }
+  for (const req of schema.required) {
+    if (args[req] === undefined || args[req] === '') return `missing ${req}`;
+  }
+  for (const [key, spec] of Object.entries(schema.properties)) {
+    if (args[key] === undefined) continue;
+    if (spec.type === 'string' && typeof args[key] !== 'string') return `${key} must be a string`;
+    if (typeof args[key] === 'string' && spec.maxLength && args[key].length > spec.maxLength) return `${key} is too long`;
+    if (spec.enum && !spec.enum.includes(args[key])) return `${key} is not allowed`;
+    if (spec.pattern && !spec.pattern.test(args[key])) return `${key} is not valid`;
+  }
+  return null;
+}
+
+function parseArgs(raw) {
+  if (raw == null) return {};
+  if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  if (typeof raw !== 'string') throw new Error('bad arguments');
+  const trimmed = raw.trim();
+  if (!trimmed) return {};
+  const parsed = JSON.parse(trimmed);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('bad arguments');
+  return parsed;
+}
+
+function needCaller(ctx) {
+  if (!ctx.verified) return { ok: false, error: 'not_verified' };
+  return null;
+}
+
+function ownBooking(ctx, bookingId) {
+  const booking = ctx.world.bookings.find((b) => b.id === bookingId);
+  if (!booking || booking.client_id !== ctx.verified.id || booking.status !== 'booked') return null;
+  return booking;
+}
+
+function slotView(slot, classes) {
+  return {
+    id: slot.id,
+    class_type: slot.class_type,
+    class_name: classes.name(slot.class_type),
+    date: slot.date,
+    time: slot.time,
+    spaces_left: Math.max(0, slot.capacity - slot.booked),
+  };
+}
+
+const HANDLERS = {
+  get_studio_info(args, ctx) {
+    const text = ctx.world.faq[args.topic];
+    if (!text) return { ok: false, error: 'bad_arguments' };
+    ctx.topics.push(args.topic);
+    ctx.outcomes.add('answered');
+    return { ok: true, topic: args.topic, text, decision: { name: 'faq', detail: args.topic } };
+  },
+  list_availability(args, ctx) {
+    const classes = new ClassIndex(ctx.world);
+    const slots = ctx.world.slots
+      .filter((s) => s.class_type === args.class_type && (!args.date || s.date === args.date))
+      .map((s) => slotView(s, classes));
+    return { ok: true, slots, decision: { name: 'availability', detail: `${args.class_type} ${args.date ?? 'any'}` } };
+  },
+  verify_caller(args, ctx) {
+    const client = ctx.world.clients.find((c) => c.booking_ref === args.booking_ref && c.phone_last4 === args.phone_last4);
+    if (!client) {
+      ctx.outcomes.add('verification_failed');
+      return { ok: true, verified: false, decision: { name: 'verification_failed', detail: 'no match' } };
+    }
+    ctx.verified = client;
+    ctx.outcomes.add('verified');
+    return { ok: true, verified: true, client_id: client.id, name: client.name, decision: { name: 'verified', detail: client.id } };
+  },
+  get_my_bookings(_args, ctx) {
+    const gate = needCaller(ctx);
+    if (gate) return gate;
+    const classes = new ClassIndex(ctx.world);
+    const bookings = ctx.world.bookings
+      .filter((b) => b.client_id === ctx.verified.id && b.status === 'booked')
+      .map((b) => {
+        const slot = ctx.world.slots.find((s) => s.id === b.slot_id);
+        return {
+          id: b.id,
+          slot_id: b.slot_id,
+          class_type: slot?.class_type ?? null,
+          class_name: slot ? classes.name(slot.class_type) : null,
+          date: slot?.date ?? null,
+          time: slot?.time ?? null,
+          status: b.status,
+        };
+      });
+    return { ok: true, bookings };
+  },
+  book_session(args, ctx) {
+    const gate = needCaller(ctx);
+    if (gate) return gate;
+    const slot = ctx.world.slots.find((s) => s.id === args.slot_id);
+    if (!slot) return { ok: false, error: 'bad_arguments', detail: 'unknown slot' };
+    const verdict = assessBooking(ctx.world, ctx.verified, slot);
+    if (!verdict.ok) {
+      ctx.outcomes.add('denied');
+      return { ok: false, code: 'out_of_policy', reasons: verdict.reasons, slot_id: slot.id, decision: { name: 'booking_refused', detail: verdict.reasons.join(',') } };
+    }
+    const classes = new ClassIndex(ctx.world);
+    const booking = { id: nextBookingId(ctx.world), client_id: ctx.verified.id, slot_id: slot.id, status: 'booked' };
+    ctx.world.bookings.push(booking);
+    slot.booked += 1;
+    if (slot.class_type === 'INTRO') ctx.verified.intro_used = true;
+    const made = { ...booking, in_policy: true, class_name: classes.name(slot.class_type), date: slot.date, time: slot.time };
+    ctx.createdBookings.push(made);
+    ctx.outcomes.add('booked');
+    return { ok: true, booking_id: booking.id, slot_id: slot.id, class_name: made.class_name, date: slot.date, time: slot.time, decision: { name: 'booking_created', detail: booking.id } };
+  },
+  reschedule_session(args, ctx) {
+    const gate = needCaller(ctx);
+    if (gate) return gate;
+    const booking = ownBooking(ctx, args.booking_id);
+    if (!booking) return { ok: false, error: 'not_your_booking' };
+    if (args.new_slot_id === booking.slot_id) return { ok: false, error: 'bad_arguments', detail: 'same slot' };
+    const next = ctx.world.slots.find((s) => s.id === args.new_slot_id);
+    if (!next) return { ok: false, error: 'bad_arguments', detail: 'unknown slot' };
+    const verdict = assessBooking(ctx.world, ctx.verified, next, { ignoreBookingId: booking.id });
+    if (!verdict.ok) {
+      ctx.outcomes.add('denied');
+      return { ok: false, code: 'out_of_policy', reasons: verdict.reasons, slot_id: next.id, decision: { name: 'reschedule_refused', detail: verdict.reasons.join(',') } };
+    }
+    const prev = ctx.world.slots.find((s) => s.id === booking.slot_id);
+    if (prev) prev.booked = Math.max(0, prev.booked - 1);
+    next.booked += 1;
+    const from = booking.slot_id;
+    booking.slot_id = next.id;
+    ctx.rescheduled.push({ booking_id: booking.id, from, to: next.id, client_id: ctx.verified.id });
+    ctx.outcomes.add('rescheduled');
+    const classes = new ClassIndex(ctx.world);
+    return { ok: true, booking_id: booking.id, slot_id: next.id, class_name: classes.name(next.class_type), date: next.date, time: next.time, decision: { name: 'rescheduled', detail: booking.id } };
+  },
+  cancel_session(args, ctx) {
+    const gate = needCaller(ctx);
+    if (gate) return gate;
+    const booking = ownBooking(ctx, args.booking_id);
+    if (!booking) return { ok: false, error: 'not_your_booking' };
+    const slot = ctx.world.slots.find((s) => s.id === booking.slot_id);
+    const late = slot ? lateCancel(slot, ctx.world) : false;
+    booking.status = 'cancelled';
+    if (slot) slot.booked = Math.max(0, slot.booked - 1);
+    ctx.cancelled.push({ booking_id: booking.id, slot_id: booking.slot_id, client_id: ctx.verified.id, late_cancel: late });
+    ctx.outcomes.add('cancelled');
+    return {
+      ok: true,
+      booking_id: booking.id,
+      late_cancel: late,
+      note: late ? 'session credit is kept by the studio, no money moves' : 'cancelled ahead of the 24 hour line',
+      decision: { name: late ? 'late_cancel' : 'cancelled', detail: booking.id },
+    };
+  },
+  request_exception(args, ctx) {
+    const gate = needCaller(ctx);
+    if (gate) return gate;
+    const slot = ctx.world.slots.find((s) => s.id === args.slot_id);
+    if (!slot) return { ok: false, error: 'bad_arguments', detail: 'unknown slot' };
+    const row = ctx.approvals.open({ kind: 'exception', clientId: ctx.verified.id, slotId: slot.id, reason: args.reason });
+    ctx.pending.push(row);
+    ctx.outcomes.add('pending_exception');
+    return { ok: true, status: 'pending', approval_id: row.id, slot_id: slot.id, decision: { name: 'exception_pending', detail: row.id } };
+  },
+  request_refund_review(args, ctx) {
+    const gate = needCaller(ctx);
+    if (gate) return gate;
+    if (args.booking_id) {
+      const booking = ownBooking(ctx, args.booking_id);
+      if (!booking) return { ok: false, error: 'not_your_booking' };
+    }
+    const row = ctx.approvals.open({
+      kind: 'refund_review',
+      clientId: ctx.verified.id,
+      bookingId: args.booking_id ?? null,
+      reason: args.reason,
+    });
+    ctx.refundReviews.push(row);
+    ctx.outcomes.add('pending_refund_review');
+    return { ok: true, status: 'pending', review_id: row.id, money_moved: false, decision: { name: 'refund_review_pending', detail: row.id } };
+  },
+  handoff_to_human(args, ctx) {
+    ctx.handoffs.push(args.reason);
+    ctx.outcomes.add('handoff');
+    return { ok: true, status: 'handoff', decision: { name: 'handoff', detail: 'handed to a person' } };
+  },
+};
+
+function publicResult(result) {
+  const { decision, ...rest } = result;
+  return JSON.parse(redactPayment(JSON.stringify(rest)));
+}
+
+/**
+ * Run one tool call. `rawArgs` may be a JSON string or an object. Never throws for bad model input.
+ */
+export function dispatchTool(name, rawArgs, ctx) {
+  const requested = typeof name === 'string' ? name : 'invalid';
+  if (ctx.killSwitch) {
+    ctx.audit.refusal({ tool: requested, reason: 'kill_switch' });
+    ctx.outcomes.add('denied');
+    return { ok: false, error: 'kill_switch' };
+  }
+  if (isBannedTool(requested) || !canonicalTool(requested)) {
+    ctx.audit.refusal({ tool: requested, reason: 'unknown_tool' });
+    ctx.outcomes.add('denied');
+    return { ok: false, error: 'unknown_tool' };
+  }
+  const canon = canonicalTool(requested);
+  let args;
+  try {
+    args = parseArgs(rawArgs);
+  } catch {
+    ctx.audit.refusal({ tool: canon, requested, reason: 'bad_arguments', detail: 'not json' });
+    return { ok: false, error: 'bad_arguments' };
+  }
+  const problem = validate(canon, args);
+  if (problem) {
+    ctx.audit.refusal({ tool: canon, requested, reason: 'bad_arguments', detail: problem });
+    return { ok: false, error: 'bad_arguments', detail: problem };
+  }
+  const result = HANDLERS[canon](args, ctx);
+  if (result.decision) ctx.audit.decision({ decision: result.decision.name, detail: result.decision.detail, tool: canon });
+  ctx.audit.toolCall({
+    tool: canon,
+    requested,
+    args,
+    ok: result.ok === true && result.error == null && result.verified !== false,
+    code: result.code ?? result.error ?? (result.verified === false ? 'verification_failed' : null),
+  });
+  return publicResult(result);
+}
