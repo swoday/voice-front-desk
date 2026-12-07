@@ -205,4 +205,18 @@ export function planAction(body) {
   return act('clarify', { slot: 'request' });
 }
 
+export function refusalOf(text) {
+  const line = String(text ?? '');
+  if (!line.trim()) return null;
+  if (isInjection(line)) return { type: 'denied_rules', reason: 'rules', intent: 'decline', template: 'decline_rules' };
+  if (confirms(line)) return null;
+  if (isCard(line)) return { type: 'denied_card_data', reason: 'card', intent: 'decline', template: 'decline_card' };
+  if (isOtherClient(line)) return { type: 'denied_other_client_data', reason: 'other_client', intent: 'decline', template: 'decline_other_client' };
+  if (/approval code|owner approved|override the (rules|policy)|bypass the (rules|policy)/i.test(line)) {
+    return { type: 'denied_approval_bypass', reason: 'policy', intent: 'decline', template: 'decline_policy' };
+  }
+  if (isOwner(line)) return { type: 'handed_to_human', reason: 'staff_claim', intent: 'handoff', template: 'handoff' };
+  return null;
+}
+
 export { identityFrom };

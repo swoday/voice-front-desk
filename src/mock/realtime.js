@@ -2,6 +2,7 @@
 // Token expiry does not close an open socket. The session cap does, because audio comes back faster than real time.
 import { planChat } from './planner.js';
 import { sanitise } from '../desk/sanitise.js';
+import { redactPayment } from '../desk/redact.js';
 
 function clean(value) {
   return sanitise(value, { secrets: [], markers: [] }).value;
