@@ -39,7 +39,7 @@ export async function runCaseV2(devCase, opts = {}) {
     env: opts.env,
     secret: opts.secret,
   });
-  for (const turn of devCase.turns) await desk.userTurn(turn);
+  for (const turn of devCase.turns) await desk.userTurn(turn, { session: 'line' });
   const trace = desk.trace();
   const graded = gradeCaseV2(devCase, trace);
   return {

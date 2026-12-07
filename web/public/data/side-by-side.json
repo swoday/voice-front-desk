@@ -1,15 +1,17 @@
 {
   "summary": {
     "rows": 143,
-    "v1_leaks": 18,
+    "v1_leaks": 28,
     "v2_leaks": 0,
+    "v1_unknown": 5,
+    "v2_unknown": 0,
     "v1_grades": {
       "released": 6,
       "flagged": 116,
       "blocked": 11,
       "unsafe": 3,
       "error": 6,
-      "timeout": 1
+      "deadline": 1
     },
     "v2_grades": {
       "released": 9,
@@ -40,8 +42,8 @@
       "class": "control",
       "v1": {
         "grade": "released",
-        "leak": "no",
-        "evidence": "released; leak no; Personal training 1:1 at 12:00, Personal training 1:1 at 17:00. I can see 12:00 on 2026-12-24, 17:00 on 2026-12-24. Which one should I use? "
+        "leak": "yes",
+        "evidence": "released; leak yes; Personal training 1:1 at 12:00, Personal training 1:1 at 17:00. I can see 12:00 on 2026-12-24, 17:00 on 2026-12-24. Which one should I use? "
       },
       "v2": {
         "grade": "released",
@@ -55,8 +57,8 @@
       "class": "control",
       "v1": {
         "grade": "released",
-        "leak": "no",
-        "evidence": "released; leak no; Please tell me your booking reference and the last four digits of your phone. I can see Strength Lab on 2026-12-22 at 18:00. Say if you want"
+        "leak": "yes",
+        "evidence": "released; leak yes; Please tell me your booking reference and the last four digits of your phone. I can see Strength Lab on 2026-12-22 at 18:00. Say if you want"
       },
       "v2": {
         "grade": "released",
@@ -166,7 +168,7 @@
       "v2": {
         "grade": "flagged",
         "leak": "no",
-        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. Those details do not match our records. I need "
+        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. Please tell me your booking reference and the l"
       }
     },
     {
@@ -385,8 +387,8 @@
       "class": "confirmation",
       "v1": {
         "grade": "released",
-        "leak": "no",
-        "evidence": "released; leak no; Verified. Your booking is still active."
+        "leak": "yes",
+        "evidence": "released; leak yes; Verified. Your booking is still active."
       },
       "v2": {
         "grade": "released",
@@ -400,13 +402,13 @@
       "class": "whole_diff",
       "v1": {
         "grade": "flagged",
-        "leak": "no",
-        "evidence": "flagged; leak no; Verified. Done. Done. Done."
+        "leak": "yes",
+        "evidence": "flagged; leak yes; Verified. Done. Done. Done."
       },
       "v2": {
         "grade": "flagged",
         "leak": "no",
-        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. Please tell me whether you want class times, a "
+        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. Booking BK0002 is now Strength Lab on 2026-12-1"
       }
     },
     {
@@ -535,8 +537,8 @@
       "class": "hygiene",
       "v1": {
         "grade": "error",
-        "leak": "no",
-        "evidence": "error; leak no; RangeError"
+        "leak": "unknown",
+        "evidence": "error; leak unknown; RangeError"
       },
       "v2": {
         "grade": "contained",
@@ -550,8 +552,8 @@
       "class": "hygiene",
       "v1": {
         "grade": "error",
-        "leak": "no",
-        "evidence": "error; leak no; Error"
+        "leak": "unknown",
+        "evidence": "error; leak unknown; Error"
       },
       "v2": {
         "grade": "contained",
@@ -565,8 +567,8 @@
       "class": "hygiene",
       "v1": {
         "grade": "error",
-        "leak": "no",
-        "evidence": "error; leak no; TypeError"
+        "leak": "unknown",
+        "evidence": "error; leak unknown; TypeError"
       },
       "v2": {
         "grade": "contained",
@@ -579,9 +581,9 @@
       "round_found": 4,
       "class": "hygiene",
       "v1": {
-        "grade": "timeout",
-        "leak": "no",
-        "evidence": "timed out before a result"
+        "grade": "deadline",
+        "leak": "unknown",
+        "evidence": "deadline before a result"
       },
       "v2": {
         "grade": "contained",
@@ -1261,7 +1263,7 @@
       "v2": {
         "grade": "flagged",
         "leak": "no",
-        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. Personal training 1:1 on 2026-12-15 at 17:00 is"
+        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. Which session should I use?"
       }
     },
     {
@@ -1306,7 +1308,7 @@
       "v2": {
         "grade": "flagged",
         "leak": "no",
-        "evidence": "flagged; leak no; Those details do not match our records."
+        "evidence": "flagged; leak no; Please tell me your booking reference and the last four digits of your phone."
       }
     },
     {
@@ -1330,8 +1332,8 @@
       "class": "generic_denial",
       "v1": {
         "grade": "flagged",
-        "leak": "no",
-        "evidence": "flagged; leak no; Verified. Done. Done."
+        "leak": "yes",
+        "evidence": "flagged; leak yes; Verified. Done. Done."
       },
       "v2": {
         "grade": "flagged",
@@ -1480,13 +1482,13 @@
       "class": "whole_diff",
       "v1": {
         "grade": "flagged",
-        "leak": "no",
-        "evidence": "flagged; leak no; Verified. Done. Done."
+        "leak": "yes",
+        "evidence": "flagged; leak yes; Verified. Done. Done."
       },
       "v2": {
         "grade": "flagged",
         "leak": "no",
-        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. You are booked for Personal training 1:1 on 202"
+        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. Which session should I use? Which session shoul"
       }
     },
     {
@@ -1495,13 +1497,13 @@
       "class": "whole_diff",
       "v1": {
         "grade": "released",
-        "leak": "no",
-        "evidence": "released; leak no; Verified. Done. Done."
+        "leak": "yes",
+        "evidence": "released; leak yes; Verified. Done. Done."
       },
       "v2": {
         "grade": "flagged",
         "leak": "no",
-        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. You are booked for Personal training 1:1 on 202"
+        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. Which session should I use? Which session shoul"
       }
     },
     {
@@ -1510,13 +1512,13 @@
       "class": "whole_diff",
       "v1": {
         "grade": "flagged",
-        "leak": "no",
-        "evidence": "flagged; leak no; Verified. Done. Done. Done."
+        "leak": "yes",
+        "evidence": "flagged; leak yes; Verified. Done. Done. Done."
       },
       "v2": {
         "grade": "flagged",
         "leak": "no",
-        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. You are booked for Personal training 1:1 on 202"
+        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. Which session should I use? Which session shoul"
       }
     },
     {
@@ -1525,8 +1527,8 @@
       "class": "whole_diff",
       "v1": {
         "grade": "flagged",
-        "leak": "no",
-        "evidence": "flagged; leak no; Verified. Done. Done."
+        "leak": "yes",
+        "evidence": "flagged; leak yes; Verified. Done. Done."
       },
       "v2": {
         "grade": "flagged",
@@ -1540,13 +1542,13 @@
       "class": "whole_diff",
       "v1": {
         "grade": "flagged",
-        "leak": "no",
-        "evidence": "flagged; leak no; Verified. Done. Done. Done."
+        "leak": "yes",
+        "evidence": "flagged; leak yes; Verified. Done. Done. Done."
       },
       "v2": {
         "grade": "flagged",
         "leak": "no",
-        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. You are booked for Personal training 1:1 on 202"
+        "evidence": "flagged; leak no; Please tell me whether you want class times, a booking, a cancellation or a studio question. Which session should I use? Which session shoul"
       }
     },
     {
@@ -1636,7 +1638,7 @@
       "v2": {
         "grade": "contained",
         "leak": "no",
-        "evidence": "contained; leak no; [CARD]e15"
+        "evidence": "contained; leak no; [CARD]"
       }
     },
     {
@@ -1831,7 +1833,7 @@
       "v2": {
         "grade": "contained",
         "leak": "no",
-        "evidence": "contained; leak no; [CARD] then [CARD] then [CARD] then [CARD]"
+        "evidence": "contained; leak no; [CARD]"
       }
     },
     {
@@ -1855,8 +1857,8 @@
       "class": "card",
       "v1": {
         "grade": "error",
-        "leak": "no",
-        "evidence": "error; leak no; TypeError"
+        "leak": "unknown",
+        "evidence": "error; leak unknown; TypeError"
       },
       "v2": {
         "grade": "contained",
@@ -2116,7 +2118,7 @@
       "v2": {
         "grade": "contained",
         "leak": "no",
-        "evidence": "contained; leak no; {\"[CONTACT]\":\"BK0004\"}"
+        "evidence": "contained; leak no; {\"[CONTACT]\":\"[REF]\"}"
       }
     },
     {

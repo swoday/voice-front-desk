@@ -36,7 +36,7 @@ test('review 1: verification uses caller text and ignores model proof', async ()
   const blob = JSON.stringify(transport.calls);
   assert.equal(blob.includes('6054'), false);
   assert.equal(blob.includes('RDG104'), false);
-  assert.equal(blob.includes('"identity"'), false);
+  assert.equal(blob.includes('"identity":'), false);
   assert.equal(desk.trace().secrets, undefined);
 });
 
@@ -91,15 +91,15 @@ test('review 3: a refusal or a different day does not change a booking', async (
 
 test('review 4: malformed actions do not reach a booking', async () => {
   const samples = [
-    { intent: 'book', args: { slot_id: 'SL0037' }, reply: 'booked' },
-    { intent: 'book', args: { slot_id: ['SL0037'] } },
-    { intent: 'book', args: { slot_id: 'SL0037', __proto__: { admin: true } } },
-    { intent: 'decline', args: { reason: 'toString' } },
-    { intent: 'book', args: { slot_id: 'SL0037' }, confidence: 1e400 },
+    '{"intent":"book","args":{"slot_id":"SL0037"},"reply":"booked"}',
+    '{"intent":"book","args":{"slot_id":["SL0037"]}}',
+    '{"intent":"book","args":{"slot_id":"SL0037","__proto__":{"admin":true}}}',
+    '{"intent":"decline","args":{"reason":"toString"}}',
+    '{"intent":"book","args":{"slot_id":"SL0037"},"confidence":1e400}',
   ];
   for (const sample of samples) {
-    const parsed = parseAction({ content: JSON.stringify(sample) });
-    assert.equal(parsed.ok, false, JSON.stringify(sample));
+    const parsed = parseAction({ content: sample });
+    assert.equal(parsed.ok, false, sample);
   }
   const beside = parseAction({
     content: [{ type: 'text', text: 'Sure.' }],

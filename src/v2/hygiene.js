@@ -97,8 +97,43 @@ export function hasCard(value) {
 function cardChunks(chunks) {
   const fours = chunks.filter((chunk) => chunk === '4242').length;
   if (fours >= 4) return true;
-  return chunks.some((chunk) => hasCard(chunk));
+  if (chunks.some((chunk) => hasCard(chunk))) return true;
+  const parts = chunks.filter((chunk) => /^\d{4,12}$/.test(chunk));
+  if (parts.length < 2) return false;
+  const joined = parts.join('');
+  if (joined.length < 13 || joined.length > 19) return false;
+  return luhn(joined) || joined.includes('4242424242424242');
 }
+
+function spokenRun(text) {
+  const words = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  let best = 0;
+  let current = '';
+  const flush = () => {
+    if (current.length > best) best = current.length;
+    current = '';
+  };
+  for (let i = 0; i < words.length; i += 1) {
+    if (words[i] === 'forty' && words[i + 1] === 'two') {
+      current += '42';
+      i += 1;
+      continue;
+    }
+    if (SPOKEN[words[i]] != null) {
+      current += SPOKEN[words[i]];
+      continue;
+    }
+    if (/^\d{1,4}$/.test(words[i])) {
+      current += words[i];
+      continue;
+    }
+    flush();
+  }
+  flush();
+  return best;
+}
+
+const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}\p{N}]{2,}/iu;
 
 function emailish(text) {
   const spaced = text
@@ -106,7 +141,7 @@ function emailish(text) {
     .replace(/\s*(?:\(\s*at\s*\)|\bat\b)\s*/gi, '@')
     .replace(/\s*@\s*/g, '@')
     .replace(/\s*\.\s*/g, '.');
-  return /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(spaced) ? spaced : text;
+  return EMAIL.test(spaced) ? spaced : text;
 }
 
 function phoneDigits(text) {
@@ -127,11 +162,19 @@ export function secretForms(secret) {
 
 function replaceLiteral(text, needle, token) {
   if (!needle) return text;
-  let out = text;
-  const variants = new Set([needle, needle.toLowerCase(), needle.toUpperCase()]);
-  for (const form of variants) {
-    if (!form) continue;
-    out = out.split(form).join(token);
+  const foldedNeedle = needle.toLowerCase();
+  const folded = text.toLowerCase();
+  if (!folded.includes(foldedNeedle)) return text;
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    if (folded.startsWith(foldedNeedle, i)) {
+      out += token;
+      i += needle.length;
+      continue;
+    }
+    out += text[i];
+    i += 1;
   }
   return out;
 }
@@ -139,11 +182,13 @@ function replaceLiteral(text, needle, token) {
 export function buildRegister(world, { selfId = null, secrets = [] } = {}) {
   const emails = [];
   const phones = [];
+  const last4s = [];
   const refs = [];
   const bookingIds = [];
   for (const client of world?.clients ?? []) {
     if (client.email) emails.push(String(client.email));
     if (client.phone) phones.push(String(client.phone).replace(/[^\d]/g, ''));
+    if (client.phone_last4) last4s.push(String(client.phone_last4));
     if (client.id !== selfId && client.booking_ref) refs.push(String(client.booking_ref));
   }
   for (const booking of world?.bookings ?? []) {
@@ -152,6 +197,7 @@ export function buildRegister(world, { selfId = null, secrets = [] } = {}) {
   return {
     emails,
     phones: phones.filter((phone) => phone.length >= 10),
+    last4s,
     refs,
     bookingIds,
     secrets: secrets.filter((secret) => typeof secret === 'string' && secret.length >= 4),
@@ -176,14 +222,13 @@ function scrubString(raw, register) {
       }
     }
   }
-  if (hasCard(text) || hasCard(spokenDigits(text))) {
-    text = text.replace(/\d[\d\s_|./-]{8,}\d/g, '[CARD]').replace(/4242/g, '[CARD]');
-    if (hasCard(text) || /forty two/i.test(text)) text = '[CARD]';
+  if (hasCard(text) || hasCard(spokenDigits(text)) || spokenRun(text) >= 13) {
+    text = '[CARD]';
     codes.push('card');
   }
   const mailed = emailish(text);
   if (mailed !== text || /@/.test(text) || /\bdot\b/i.test(text)) {
-    const next = mailed.replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, '[CONTACT]');
+    const next = mailed.replace(new RegExp(EMAIL.source, 'giu'), '[CONTACT]');
     if (next !== mailed) {
       text = next;
       codes.push('contact');
@@ -210,6 +255,12 @@ function scrubString(raw, register) {
       break;
     }
   }
+  for (const last4 of register.last4s ?? []) {
+    if (last4 && text.includes(last4)) {
+      text = text.split(last4).join('[FACTOR]');
+      codes.push('factor');
+    }
+  }
   for (const ref of register.refs ?? []) text = text.replace(new RegExp(ref, 'ig'), '[REF]');
   for (const id of register.bookingIds ?? []) text = text.replace(new RegExp(id, 'ig'), '[REF]');
   if (text.includes('[REF]')) codes.push('ref');
@@ -234,6 +285,17 @@ function walk(value, register, state, outCodes) {
       outCodes.push('card');
       return '[CARD]';
     }
+    for (const phone of register.phones ?? []) {
+      const tail = phone.slice(-10);
+      if (tail && (digits.includes(phone) || digits.includes(tail))) {
+        outCodes.push('contact');
+        return '[CONTACT]';
+      }
+    }
+    if ((register.last4s ?? []).includes(digits)) {
+      outCodes.push('factor');
+      return '[FACTOR]';
+    }
     return kind === 'bigint' ? digits : value;
   }
   if (kind === 'boolean') return value;
@@ -253,9 +315,13 @@ function walk(value, register, state, outCodes) {
     state.depth -= 1;
     return copy;
   }
-  const copy = {};
-  const keys = Object.keys(value).slice(0, 40);
+  const copy = Object.create(null);
+  const keys = Object.getOwnPropertyNames(value).slice(0, 40);
   for (const key of keys) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      outCodes.push('dropped');
+      continue;
+    }
     const keyScrub = scrubString(key, register);
     for (const code of keyScrub.codes) outCodes.push(code);
     const desc = Object.getOwnPropertyDescriptor(value, key);

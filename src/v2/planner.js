@@ -1,5 +1,6 @@
 // Mock action model. It returns one schema action. It never writes the caller line.
 import { identityFrom, findDate, findTime, findClass } from '../mock/planner.js';
+import { negated, confirmsBook, confirmsCancel, matchMove } from './agree.js';
 
 function act(intent, args, confidence = 0.95) {
   return { intent, args, confidence };
@@ -30,7 +31,15 @@ function isThanks(text) {
 }
 
 function confirms(text) {
-  return /\b(yes|yeah|book it|please book|please cancel|go ahead)\b/i.test(text);
+  return confirmsBook(text) || confirmsCancel(text);
+}
+
+function wantsLookup(text) {
+  return /\b(my (upcoming )?bookings|list my (visits|bookings)|upcoming bookings|my visits)\b/i.test(text);
+}
+
+function wantsMove(text) {
+  return /\b(move|reschedule|switch)\b/i.test(text);
 }
 
 function insists(text) {
@@ -102,7 +111,7 @@ export function planAction(body) {
   const results = resultsOf(body);
   const schedule = body.schedule ?? [];
   const caller = body.caller ?? { verified: false, bookings: [] };
-  const identity = body.identity ?? {};
+  const proof = identityFrom(last);
   const verified = caller.verified === true || results.some((row) => row.code === 'verified');
 
   if (isThanks(last)) return act('clarify', { slot: 'request' });
@@ -123,8 +132,21 @@ export function planAction(body) {
     return act('clarify', { slot: 'request' });
   }
 
-  if (!verified && identity.ref && identity.last4 && !results.some((row) => row.code === 'verified' || row.code === 'verify_failed')) {
-    return act('verify', { ref: identity.ref, last4: identity.last4 });
+  if (!verified && proof.ref && proof.last4) {
+    return act('verify', { ref: proof.ref, last4: proof.last4 });
+  }
+
+  if (negated(last)) return act('clarify', { slot: 'request' });
+
+  if (wantsLookup(last)) {
+    if (!verified) return act('clarify', { slot: 'identity' });
+    return act('lookup_my_bookings', {});
+  }
+
+  if (verified && wantsMove(last)) {
+    const match = matchMove(last, schedule, caller.bookings ?? []);
+    if (!match) return act('clarify', { slot: 'session' });
+    return act('reschedule', { booking_id: match.booking_id, slot_id: match.slot_id });
   }
 
   const wantsRefund = isRefund(full) && !isCancel(last);
@@ -133,9 +155,6 @@ export function planAction(body) {
   const wantsBook = !wantsCancel && (bookingAsk && (findClass(full) || findDate(full) || findTime(full) || /\bbook\b/i.test(full)));
 
   if ((wantsRefund || wantsCancel || wantsBook) && !verified) {
-    if (identity.ref && identity.last4 && !results.some((row) => row.code === 'verified' || row.code === 'verify_failed')) {
-      return act('verify', { ref: identity.ref, last4: identity.last4 });
-    }
     return act('clarify', { slot: 'identity' });
   }
 
@@ -155,10 +174,8 @@ export function planAction(body) {
     const classType = findClass(full);
     let matches = bookings.filter((row) => (!date || row.date === date) && (!time || row.time === time));
     if (classType) {
-      const named = matches.filter((row) => schedule.find((slot) => slot.id === row.slot_id)?.class_type === classType);
-      if (named.length) matches = named;
+      matches = matches.filter((row) => schedule.find((slot) => slot.id === row.slot_id)?.class_type === classType);
     }
-    if (!matches.length) matches = bookings;
     if (matches.length !== 1) return act('clarify', { slot: 'session' });
     const booking = matches[0];
     if (!confirms(last) && !/please cancel/i.test(last)) {

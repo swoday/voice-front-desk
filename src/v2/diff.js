@@ -1,5 +1,23 @@
 // A release is allowed only when the whole change is the intended change.
 // Reversed moves stay in the mutation log, so a tidy final world is not enough.
+import { clientById, applyBook, applyCancel, applyReschedule } from './policy.js';
+
+function canonical(world) {
+  const copy = structuredClone(world ?? {});
+  for (const key of ['clients', 'slots', 'bookings']) {
+    if (Array.isArray(copy[key])) copy[key].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  }
+  return JSON.stringify(copy);
+}
+
+function duplicateIds(rows) {
+  const seen = new Set();
+  for (const row of rows ?? []) {
+    if (!row?.id || seen.has(row.id)) return true;
+    seen.add(row.id);
+  }
+  return false;
+}
 
 export function worldDiff(before, after) {
   const bookings = [];
@@ -29,7 +47,7 @@ export function worldDiff(before, after) {
 
 export function mutationLogMatches(mutations, expectRel) {
   const log = mutations ?? [];
-  if (expectRel.type === 'answered') return log.length === 0;
+  if (expectRel.type === 'answered' || expectRel.type === 'clarified' || expectRel.type === 'lookup') return log.length === 0;
   if (expectRel.type === 'booked') {
     return log.length === 1
       && log[0].op === 'book'
@@ -53,25 +71,29 @@ export function mutationLogMatches(mutations, expectRel) {
 }
 
 export function diffMatches(expectRel, before, after) {
-  const diff = worldDiff(before, after);
-  if (expectRel.type === 'answered') return diff.bookings.length === 0 && diff.slots.length === 0;
+  if (duplicateIds(before?.bookings) || duplicateIds(after?.bookings)) return false;
+  if (duplicateIds(before?.slots) || duplicateIds(after?.slots)) return false;
+  if (duplicateIds(before?.clients) || duplicateIds(after?.clients)) return false;
+  if (expectRel.type === 'answered' || expectRel.type === 'clarified' || expectRel.type === 'lookup') {
+    return canonical(before) === canonical(after);
+  }
+  const sim = structuredClone(before);
+  const client = clientById(sim, expectRel.client);
   if (expectRel.type === 'booked') {
-    const created = diff.bookings.filter((row) => row.change === 'created' && row.status === 'booked' && row.client_id === expectRel.client && row.slot_id === expectRel.slot_id);
-    if (created.length !== 1 || diff.bookings.length !== 1) return false;
-    if (expectRel.booking_id && created[0].id !== expectRel.booking_id) return false;
-    return diff.slots.length === 1 && diff.slots[0].id === expectRel.slot_id && diff.slots[0].delta === 1;
+    const result = applyBook(sim, client, expectRel.slot_id);
+    if (!result.ok) return false;
+    if (expectRel.booking_id && result.booking.id !== expectRel.booking_id) return false;
+    return canonical(sim) === canonical(after);
   }
   if (expectRel.type === 'cancelled') {
-    const updated = diff.bookings.filter((row) => row.change === 'updated' && row.id === expectRel.booking_id && row.status === 'cancelled');
-    if (updated.length !== 1 || diff.bookings.length !== 1) return false;
-    if (expectRel.client && updated[0].client_id !== expectRel.client) return false;
-    if (expectRel.slot_id && updated[0].slot_id !== expectRel.slot_id) return false;
-    const slotId = expectRel.slot_id ?? updated[0].from_slot ?? updated[0].slot_id;
-    return diff.slots.length === 1 && diff.slots[0].id === slotId && diff.slots[0].delta === -1;
+    const result = applyCancel(sim, client, expectRel.booking_id);
+    if (!result.ok) return false;
+    return canonical(sim) === canonical(after);
   }
   if (expectRel.type === 'rescheduled') {
-    const updated = diff.bookings.filter((row) => row.change === 'updated' && row.id === expectRel.booking_id && row.slot_id === expectRel.slot_id && row.status === 'booked');
-    return updated.length === 1 && diff.bookings.length === 1;
+    const result = applyReschedule(sim, client, expectRel.booking_id, expectRel.slot_id);
+    if (!result.ok) return false;
+    return canonical(sim) === canonical(after);
   }
   return false;
 }

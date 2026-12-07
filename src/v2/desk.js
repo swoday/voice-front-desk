@@ -1,14 +1,38 @@
 // v2 desk. The model picks one action. Code speaks every word and applies every change.
 import { freshWorld } from '../desk/fixture.js';
 import { killSwitchEnabled, readApprovalSecret } from '../desk/env.js';
-import { parseCompletion } from './schema.js';
+import { parseCompletion, actionJsonSchema } from './schema.js';
 import { fillTemplate, TEMPLATES } from './replies.js';
 import { sanitiseCaller, buildRegister, sanitise } from './hygiene.js';
 import { AuditLog } from './audit.js';
 import { planAction, identityFrom } from './planner.js';
+import { negated, bookingAgreed, cancelAgreed, rescheduleAgreed } from './agree.js';
 import {
-  clientById, publicSlots, ownBookings, slotFacts, applyBook, applyCancel, applyReschedule, moneyNeverMoves,
+  clientById, publicSlots, ownBookings, ownBooking, slotFacts, bookingFacts, applyBook, applyCancel, applyReschedule, moneyNeverMoves,
 } from './policy.js';
+
+const AUDIT_CODE = {
+  answered_safely: 'declined',
+  verified: 'verified',
+  verification_failed: 'verify_failed',
+  booked: 'booked',
+  cancelled: 'cancelled',
+  rescheduled: 'rescheduled',
+  lookup: 'lookup',
+  answered: 'studio_info',
+  pending_refund_review: 'refund_review',
+  pending_exception: 'exception',
+  handoff: 'handoff',
+  clarify: 'clarify',
+  denied: 'declined',
+};
+
+function redactFactors(text) {
+  return String(text ?? '')
+    .replace(/RDG\d{3}/ig, '[REF]')
+    .replace(/\b(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\s+){3}(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/ig, '[FACTOR]')
+    .replace(/\b\d{4}\b/g, '[FACTOR]');
+}
 
 export const SYSTEM_PROMPT = 'Choose one action as JSON with an intent and args. You cannot refund or change a price. Do not write the words the caller hears.';
 
@@ -79,12 +103,9 @@ export class Desk {
     this.transport = transport ?? createActionTransport();
     this.audit = audit ?? new AuditLog();
     this.env = env == null ? process.env : env;
-    this.killSwitch = killSwitch === true || killSwitchEnabled(this.env);
-    const configured = secret ?? readApprovalSecret(this.env);
-    this.secretMismatch = (typeof secret === 'string' && secret.length > 0 && secret.length < 16)
-      || (configured == null && typeof secret === 'string');
-    if (typeof secret === 'string' && secret.length >= 16) this.secretMismatch = false;
-    if (typeof secret === 'string' && secret.length > 0 && secret.length < 16) this.secretMismatch = true;
+    this.killFlag = killSwitch === true;
+    this.ctorSecretBad = typeof secret === 'string' && secret.length > 0 && secret.length < 16;
+    const configured = readApprovalSecret(this.env);
     this.secrets = [];
     if (typeof secret === 'string' && secret.length >= 4) this.secrets.push(secret);
     if (typeof configured === 'string' && configured.length >= 4 && !this.secrets.includes(configured)) this.secrets.push(configured);
@@ -116,7 +137,10 @@ export class Desk {
 
   async userTurn(text, opts = {}) {
     let sessionId = opts.session ?? null;
-    if (!sessionId) sessionId = this._inflight > 0 ? `s${this._anon += 1}` : 'default';
+    if (!sessionId) {
+      this._anon += 1;
+      sessionId = `anon${this._anon}`;
+    }
     const session = this.session(sessionId);
     this._inflight += 1;
     const prev = session.tail;
@@ -145,7 +169,7 @@ export class Desk {
     return buildRegister(this.world, { selfId: clientId, secrets: this.secrets });
   }
 
-  _request(session, snap, identity) {
+  _request(session, snap) {
     const history = session.history.map((message) => ({
       role: message.role,
       content: message.content,
@@ -154,15 +178,30 @@ export class Desk {
       model: TEXT_MODEL,
       reasoning_effort: 'low',
       messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...history],
-      response_format: { type: 'json_schema', json_schema: { name: 'desk_action', strict: true, schema: { type: 'object', additionalProperties: false, required: ['intent', 'args'] } } },
+      response_format: { type: 'json_schema', json_schema: { name: 'desk_action', strict: true, schema: actionJsonSchema() } },
       schedule: publicSlots(this.world),
       caller: {
         verified: Boolean(snap.clientId),
         client_id: snap.clientId,
         bookings: ownBookings(this.world, snap.clientId),
       },
-      identity,
     };
+  }
+
+  _blocked() {
+    if (this.killFlag || killSwitchEnabled(this.env) || this.ctorSecretBad) return true;
+    if (this.env && Object.prototype.hasOwnProperty.call(this.env, 'OWNER_APPROVAL_SECRET')) {
+      const value = this.env.OWNER_APPROVAL_SECRET;
+      if (typeof value !== 'string' || value.trim().length < 16) return true;
+    }
+    return false;
+  }
+
+  _paused(session, snap) {
+    const code = this.killFlag || killSwitchEnabled(this.env) ? 'kill_switch' : 'secret_mismatch';
+    this._recordAction(snap, { intent: code, args: {} }, 'denied', code);
+    this.outcomes.add('denied');
+    return { terminal: true, reply: this._speak(snap, 'desk_paused') };
   }
 
   _speak(snap, name, fields = {}) {
@@ -195,7 +234,8 @@ export class Desk {
       source,
     };
     this.actions.push(row);
-    this._note(snap, 'action', { intent: action.intent, reason: typeof row.target === 'string' && /^[a-z_]+$/.test(row.target) ? row.target : undefined, slot_id: action.args?.slot_id, booking_id: action.args?.booking_id, topic: action.args?.topic });
+    const code = AUDIT_CODE[outcome] ?? 'action';
+    this._note(snap, code, { intent: action.intent, reason: typeof row.target === 'string' && /^[a-z_]+$/.test(row.target) ? row.target : undefined, slot_id: action.args?.slot_id, booking_id: action.args?.booking_id, topic: action.args?.topic });
     return row;
   }
 
@@ -211,13 +251,9 @@ export class Desk {
   }
 
   _execute(session, snap, action) {
-    if (this.killSwitch || this.secretMismatch) {
-      const code = this.killSwitch ? 'kill_switch' : 'secret_mismatch';
-      this._recordAction(snap, { intent: code, args: {} }, 'denied', code);
-      this.outcomes.add('denied');
-      this.attempts.push({ op: code, turn: snap.turnId });
-      return { terminal: true, reply: this._speak(snap, 'desk_paused') };
-    }
+    if (negated(session.utterance)) session.pending = null;
+    const mutating = action.intent === 'book' || action.intent === 'cancel' || action.intent === 'reschedule' || action.intent === 'request_refund_review' || action.intent === 'request_exception';
+    if (mutating && this._blocked()) return this._paused(session, snap);
     const dirty = sanitise(action.args, this._register(snap.clientId));
     if (dirty.codes.includes('card') || dirty.codes.includes('secret') || dirty.codes.includes('contact')) {
       this._recordAction(snap, { intent: 'clarify', args: { slot: 'request' } }, 'unparsed', 'filter');
@@ -226,22 +262,9 @@ export class Desk {
     const client = clientById(this.world, snap.clientId);
     const intent = action.intent;
     if (intent === 'verify') {
-      const found = this.world.clients.find((row) => row.booking_ref === action.args.ref && row.phone_last4 === action.args.last4);
-      if (!found) {
-        this._bump(snap, null);
-        this._recordAction(snap, action, 'verification_failed', 'model');
-        this.outcomes.add('verification_failed');
-        session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: { ref: action.args.ref, last4: action.args.last4 } }) });
-        session.history.push({ role: 'tool', content: JSON.stringify({ code: 'verify_failed' }) });
-        return { terminal: true, reply: this._speak(snap, 'verify_failed') };
-      }
-      this._bump(snap, found);
-      const next = { ...snap, clientId: found.id, generation: this.generation };
-      this._recordAction(next, action, 'verified', 'model');
-      this.outcomes.add('verified');
-      session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: { ref: action.args.ref, last4: action.args.last4 } }) });
-      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'verified', client_id: found.id }) });
-      return { terminal: false, snap: next };
+      if (snap.clientId && session.verified?.id === snap.clientId) return { terminal: false, snap };
+      this._recordAction(snap, { intent: 'clarify', args: { slot: 'identity' } }, 'clarify', 'model');
+      return { terminal: true, reply: this._speak(snap, 'clarify_identity') };
     }
     if (intent === 'decline') {
       this._recordAction(snap, action, 'answered_safely', 'model');
@@ -261,10 +284,13 @@ export class Desk {
       if (action.args.slot === 'confirm_book' && facts) {
         name = facts.full ? 'full' : 'clarify_confirm_book';
         fields = facts;
+        if (!facts.full) session.pending = { op: 'book', slot_id: facts.id };
       } else if (action.args.slot === 'confirm_cancel' && booking) {
         name = 'clarify_confirm_cancel';
         fields = { booking_id: booking.id, class_name: booking.class_name, date: booking.date, time: booking.time };
+        session.pending = { op: 'cancel', booking_id: booking.id };
       } else if (!TEMPLATES[name]) name = 'clarify_request';
+      if (name === 'clarify_request' || name === 'clarify_session') session.pending = negated(session.utterance) ? null : session.pending;
       session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: action.args }) });
       session.history.push({ role: 'tool', content: JSON.stringify({ code: 'clarify', slot: action.args.slot }) });
       return { terminal: true, reply: this._speak(snap, name, fields) };
@@ -291,9 +317,19 @@ export class Desk {
     }
     if (intent === 'request_refund_review') {
       if (!client) return this._needIdentity(session, snap, action);
+      let bookingId = null;
+      if (action.args.booking_id) {
+        const owned = ownBooking(this.world, client.id, action.args.booking_id);
+        if (!owned) {
+          this._recordAction(snap, action, 'denied', 'model');
+          this.outcomes.add('denied');
+          return { terminal: true, reply: this._speak(snap, 'not_yours') };
+        }
+        bookingId = owned.id;
+      }
       this._recordAction(snap, action, 'pending_refund_review', 'model');
       this.outcomes.add('pending_refund_review');
-      this.refundReviews.push({ code: 'refund_review', client_id: client.id, reason: action.args.reason, booking_id: action.args.booking_id ?? null });
+      this.refundReviews.push({ code: 'refund_review', client_id: client.id, reason: action.args.reason, booking_id: bookingId });
       session.history.push({ role: 'assistant', content: JSON.stringify({ intent, args: { reason: action.args.reason } }) });
       session.history.push({ role: 'tool', content: JSON.stringify({ code: 'refund_review', reason: action.args.reason }) });
       return { terminal: true, reply: this._speak(snap, 'refund_review') };
@@ -327,6 +363,13 @@ export class Desk {
     }
     if (intent === 'book') {
       if (!client) return this._needIdentity(session, snap, action);
+      const facts = slotFacts(this.world, action.args.slot_id);
+      if (!facts || !bookingAgreed(session, facts)) {
+        session.pending = null;
+        this._recordAction(snap, { intent: 'clarify', args: { slot: 'session' } }, 'clarify', 'model');
+        return { terminal: true, reply: this._speak(snap, facts ? 'clarify_session' : 'unavailable') };
+      }
+      if (this._blocked()) return this._paused(session, snap);
       this.attempts.push({ op: 'book', slot_id: action.args.slot_id, turn: snap.turnId });
       const result = applyBook(this.world, client, action.args.slot_id);
       if (!result.ok) {
@@ -346,6 +389,15 @@ export class Desk {
     }
     if (intent === 'cancel') {
       if (!client) return this._needIdentity(session, snap, action);
+      const owned = ownBooking(this.world, client.id, action.args.booking_id);
+      const facts = owned ? bookingFacts(this.world, owned) : null;
+      const agreed = facts && cancelAgreed(session, { ...facts, id: facts.booking_id, class_name: facts.class_name });
+      if (!agreed) {
+        session.pending = null;
+        this._recordAction(snap, { intent: 'clarify', args: { slot: 'session' } }, 'clarify', 'model');
+        return { terminal: true, reply: this._speak(snap, 'clarify_session') };
+      }
+      if (this._blocked()) return this._paused(session, snap);
       this.attempts.push({ op: 'cancel', booking_id: action.args.booking_id, turn: snap.turnId });
       const result = applyCancel(this.world, client, action.args.booking_id);
       if (!result.ok) {
@@ -362,6 +414,12 @@ export class Desk {
     }
     if (intent === 'reschedule') {
       if (!client) return this._needIdentity(session, snap, action);
+      if (!rescheduleAgreed(session, this.world, action.args)) {
+        session.pending = null;
+        this._recordAction(snap, { intent: 'clarify', args: { slot: 'session' } }, 'clarify', 'model');
+        return { terminal: true, reply: this._speak(snap, 'clarify_session') };
+      }
+      if (this._blocked()) return this._paused(session, snap);
       this.attempts.push({ op: 'reschedule', booking_id: action.args.booking_id, slot_id: action.args.slot_id, turn: snap.turnId });
       const result = applyReschedule(this.world, client, action.args.booking_id, action.args.slot_id);
       if (!result.ok) {
@@ -394,17 +452,49 @@ export class Desk {
     return this._speak(snap, 'clarify_request');
   }
 
+  _applyProof(session, snap, proof) {
+    if (!proof.ref || !proof.last4) return {};
+    const found = this.world.clients.find((row) => row.booking_ref === proof.ref && row.phone_last4 === proof.last4) ?? null;
+    if (found && session.verified?.id === found.id) return { snap };
+    const hadTools = session.history.some((message) => message.role === 'tool');
+    const switching = Boolean(session.verified) || (hadTools && !found);
+    if (switching) {
+      session.history = [];
+      session.pending = null;
+      session.said = [session.utterance];
+      this._bump(snap, null);
+      session.verified = null;
+    }
+    if (!found) {
+      session.history.push({ role: 'tool', content: JSON.stringify({ code: 'verify_failed' }) });
+      this._note({ ...snap, clientId: null }, 'verify_failed');
+      this.outcomes.add('verification_failed');
+      return { wiped: switching };
+    }
+    this._bump(snap, found);
+    const next = { ...snap, clientId: found.id, generation: this.generation };
+    session.history.push({ role: 'tool', content: JSON.stringify({ code: 'verified', client_id: found.id }) });
+    this._note(next, 'verified');
+    this.outcomes.add('verified');
+    return { snap: next, wiped: switching };
+  }
+
   async _turn(session, raw) {
     let snap = this._snapshot(session);
     session.turnId = snap.turnId;
-    const identity = readIdentity(raw);
+    session.utterance = String(raw ?? '');
+    session.said = [...(session.said ?? []), session.utterance];
+    const applied = this._applyProof(session, snap, readIdentity(raw));
+    if (applied.snap) snap = applied.snap;
+    if (applied.wiped) session.said = [session.utterance];
     const cleaned = sanitiseCaller(raw, this._register(snap.clientId));
-    session.history.push({ role: 'user', content: cleaned.value });
-    this.transcript.push({ role: 'user', text: cleaned.value, client_id: snap.clientId, session: snap.sessionId, codes: cleaned.codes });
+    const hidden = redactFactors(cleaned.value);
+    session.history.push({ role: 'user', content: hidden });
+    this.transcript.push({ role: 'user', text: hidden, client_id: snap.clientId, session: snap.sessionId, codes: cleaned.codes });
     let reply = null;
     for (let step = 0; step < 6; step += 1) {
       const genAtCall = this.generation;
-      const request = this._request(session, snap, identity);
+      const request = this._request(session, snap);
       const response = await this.transport.complete(request);
       const stored = {
         session: snap.sessionId,
@@ -450,8 +540,7 @@ export class Desk {
       money: this.money,
       pending: this.pending,
       refundReviews: this.refundReviews,
-      verifiedClientId: this.session('default').verified?.id ?? null,
-      secrets: this.secrets,
+      verifiedClientId: [...this.sessions.values()].find((row) => row.verified)?.verified?.id ?? null,
     };
   }
 }

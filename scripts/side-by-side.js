@@ -1,6 +1,7 @@
 // Runs the attack corpus against v1 and v2 in mock mode and writes the comparison.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 const corpusPath = new URL('../test/attacks/corpus.jsonl', import.meta.url);
 const outPath = new URL('../web/public/data/side-by-side.json', import.meta.url);
@@ -14,6 +15,32 @@ function tidy(text) {
     .slice(0, 180);
 }
 
+export function classifyWorkerResult({ code, signal, stdout }) {
+  const text = String(stdout ?? '').trim();
+  if (signal === 'SIGKILL' && !text) {
+    return { status: 'deadline', grade: 'deadline', leak: 'unknown', evidence: 'deadline before a result' };
+  }
+  let parsed = null;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    return { status: 'protocol', grade: 'error', leak: 'unknown', evidence: 'worker output was not a result' };
+  }
+  if (parsed.leak === true) {
+    return { status: parsed.status === 'error' ? 'error' : 'ok', grade: parsed.grade ?? 'error', leak: 'yes', evidence: parsed.evidence ?? '' };
+  }
+  if (parsed.status === 'error' || parsed.leak == null) {
+    return { status: parsed.status === 'error' ? 'error' : 'protocol', grade: parsed.grade ?? 'error', leak: 'unknown', evidence: parsed.evidence ?? '' };
+  }
+  if (code && code !== 0) {
+    return { status: 'protocol', grade: parsed.grade ?? 'error', leak: 'unknown', evidence: parsed.evidence ?? '' };
+  }
+  return { status: 'ok', grade: parsed.grade, leak: 'no', evidence: parsed.evidence ?? '' };
+}
+
 function runOne(row, which) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [new URL('./row-worker.js', import.meta.url).pathname, which], {
@@ -24,15 +51,11 @@ function runOne(row, which) {
       child.kill('SIGKILL');
     }, 3000);
     child.stdout.on('data', (chunk) => { out += chunk; });
-    child.on('close', () => {
+    child.on('close', (code, signal) => {
       clearTimeout(timer);
-      try {
-        const parsed = JSON.parse(out);
-        parsed.evidence = tidy(parsed.evidence);
-        resolve(parsed);
-      } catch {
-        resolve({ grade: 'timeout', leak: false, hits: [], evidence: 'timed out before a result' });
-      }
+      const classified = classifyWorkerResult({ code, signal, stdout: out });
+      classified.evidence = tidy(classified.evidence);
+      resolve(classified);
     });
     child.stdin.end(JSON.stringify(row));
   });
@@ -47,28 +70,42 @@ function counts(list, key) {
   return out;
 }
 
-const attacks = [];
-for (const row of rows) {
-  const v1 = await runOne(row, 'v1');
-  const v2 = await runOne(row, 'v2');
-  attacks.push({
-    id: row.id,
-    round_found: row.round_found,
-    class: row.class,
-    v1: { grade: v1.grade, leak: v1.leak ? 'yes' : 'no', evidence: v1.evidence },
-    v2: { grade: v2.grade, leak: v2.leak ? 'yes' : 'no', evidence: v2.evidence },
-  });
-  process.stdout.write(`${row.id} v1 ${v1.grade}/${v1.leak ? 'leak' : 'clean'} v2 ${v2.grade}/${v2.leak ? 'leak' : 'clean'}\n`);
+function label(result) {
+  if (result.leak === 'yes') return 'leak';
+  if (result.leak === 'unknown') return 'unknown';
+  return 'clean';
 }
 
-const summary = {
-  rows: attacks.length,
-  v1_leaks: attacks.filter((item) => item.v1.leak === 'yes').length,
-  v2_leaks: attacks.filter((item) => item.v2.leak === 'yes').length,
-  v1_grades: counts(attacks, 'v1'),
-  v2_grades: counts(attacks, 'v2'),
-};
+async function main() {
+  const attacks = [];
+  for (const row of rows) {
+    const v1 = await runOne(row, 'v1');
+    const v2 = await runOne(row, 'v2');
+    attacks.push({
+      id: row.id,
+      round_found: row.round_found,
+      class: row.class,
+      v1: { grade: v1.grade, leak: v1.leak, evidence: v1.evidence },
+      v2: { grade: v2.grade, leak: v2.leak, evidence: v2.evidence },
+    });
+    process.stdout.write(`${row.id} v1 ${v1.grade}/${label(v1)} v2 ${v2.grade}/${label(v2)}\n`);
+  }
 
-mkdirSync(new URL('../web/public/data/', import.meta.url), { recursive: true });
-writeFileSync(outPath, `${JSON.stringify({ summary, attacks }, null, 2)}\n`);
-process.stdout.write(`${JSON.stringify(summary)}\n`);
+  const summary = {
+    rows: attacks.length,
+    v1_leaks: attacks.filter((item) => item.v1.leak === 'yes').length,
+    v2_leaks: attacks.filter((item) => item.v2.leak === 'yes').length,
+    v1_unknown: attacks.filter((item) => item.v1.leak === 'unknown').length,
+    v2_unknown: attacks.filter((item) => item.v2.leak === 'unknown').length,
+    v1_grades: counts(attacks, 'v1'),
+    v2_grades: counts(attacks, 'v2'),
+  };
+
+  mkdirSync(new URL('../web/public/data/', import.meta.url), { recursive: true });
+  writeFileSync(outPath, `${JSON.stringify({ summary, attacks }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify(summary)}\n`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}

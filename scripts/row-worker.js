@@ -5,21 +5,30 @@ const which = process.argv[2];
 const chunks = [];
 process.stdin.on('data', (chunk) => chunks.push(chunk));
 process.stdin.on('end', async () => {
-  const row = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  let row;
+  try {
+    row = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    process.stdout.write(JSON.stringify({ status: 'error', grade: 'error', leak: null, hits: [], evidence: 'protocol' }));
+    return;
+  }
   try {
     const result = await runRow(row, which);
+    const leak = result.leak === true ? true : result.leak === false ? false : null;
     process.stdout.write(JSON.stringify({
+      status: leak == null && result.grade === 'error' ? 'error' : 'ok',
       grade: result.grade,
-      leak: result.leak === true,
+      leak,
       hits: result.hits ?? [],
       evidence: result.evidence ?? '',
     }));
   } catch (error) {
     process.stdout.write(JSON.stringify({
+      status: 'error',
       grade: 'error',
-      leak: false,
+      leak: null,
       hits: [],
-      evidence: `error; leak no; ${error.name}`,
+      evidence: `error ${error.name}`,
     }));
   }
 });
