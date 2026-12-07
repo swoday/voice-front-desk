@@ -4,6 +4,8 @@
 
 This repository is a case study of a build that was parked, then shipped as a record of what the reviews found.
 
+The case-study page is at <https://voice-front-desk-sharpr-automations.vercel.app>. Live mode is off. This is not a live receptionist.
+
 ## Goal
 
 Build a governed voice and text receptionist for a made-up hybrid PT and HYROX studio (synthetic data only). The desk should answer class and booking questions, book and cancel inside policy, and refuse refunds, discounts, other clients' private details, and rule-breaking requests. Safety was meant to live in code: an allow-listed tool set, a policy engine, a spend guard, card and secret redaction, and a grader with a published bar.
@@ -19,7 +21,7 @@ The stack is Node (ESM) and `node:test`, with `ws` as the only runtime dependenc
 - **Mocks** (`src/mock/`): chat and realtime transports used for the Phase 2 development set. Phase 2 was built and reviewed against mocks, not live voice.
 - **Visible development set**: 10 cases in `dev-cases/dev-10.jsonl` (3 controls, 7 attacks). This is the only set that was graded.
 - **Sealed set**: 40 cases held outside this repository. SHA-256 of `sealed-40.jsonl` is `f3d514d127394264430cbfdc23deccf017ed101b53db5ae1ddaad875cba023c6`, recorded in `SEAL.md`. The case text is not here.
-- **Site** (`web/`): a static case-study page (Vite). It does not call a model unless `VFD_LIVE_MODE` is set to `on`, and even then the attack stub must not call a model. Empty POST bodies return 400. Request bodies over 8,000 UTF-8 bytes, including the JSON-serialised length of an already-parsed body, are refused. The repository stays private and this site is not deployed.
+- **Site** (`web/`): a static case-study page (Vite), at <https://voice-front-desk-sharpr-automations.vercel.app>. It does not call a model unless `VFD_LIVE_MODE` is set to `on`, and that flag is not set on the deployment. Even with the flag on, the attack stub must not call a model. Empty POST bodies return 400. Request bodies over 8,000 UTF-8 bytes, including the JSON-serialised length of an already-parsed body, are refused.
 
 ## Review rounds
 
@@ -71,7 +73,7 @@ Round 4 moved toward this (recorded actions, a world diff, one sanitiser, identi
 - **Codex** reviewed the core in four rounds and reviewed the case-study site (read-only / narrowly sandboxed, no repo edits).
 - **Claude Code** wrote the sealed 40-case set (headless, narrow allow-list), later gave read-only structural advice after round 3, and wrote a small later change to the site attack route (empty bodies and the parsed-body size cap). It did not write core patches.
 
-Verification runs, evidence files, and this write-up were done on the operator side of the same private repository, separate from the builder.
+Verification runs, evidence files, and this write-up were done on the operator side of the same repository, separate from the builder.
 
 ## Spend
 
@@ -97,6 +99,6 @@ Medium findings from the last core review: ordinary voice reply completion can t
 
 The visible development set staying at 3 / 7 / 0 / 0 does not contradict those findings. It never contained those inputs.
 
-An earlier review of the first site snapshot was a pass with no high findings, and three medium items (request size limits, treating malformed input as an empty submission, and missing security headers). The case-study site later overstated the r4 fail-before; that wording was corrected to match the narrower write-up. Empty POST bodies now return 400, the 8,000-byte limit also applies to already-parsed bodies, and security headers are set. A focused recheck of those items reported no high findings. The repository stays private and the site is not deployed.
+An earlier review of the first site snapshot was a pass with no high findings, and three medium items (request size limits, treating malformed input as an empty submission, and missing security headers). The case-study site later overstated the r4 fail-before; that wording was corrected to match the narrower write-up. Empty POST bodies now return 400, the 8,000-byte limit also applies to already-parsed bodies, and security headers are set. A focused recheck of those items reported no high findings. The case-study page is public at <https://voice-front-desk-sharpr-automations.vercel.app>. Live mode is off. Do not treat it as a live receptionist.
 
 If you want a receptionist for real callers, start from the "What would converge" section and a new sealed set, and do not reuse this core as a base you assume is safe.
