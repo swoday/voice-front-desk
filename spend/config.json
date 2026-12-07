@@ -1,0 +1,13 @@
+{
+  "credit_usd": 10.00,
+  "hard_stop_usd": 9.00,
+  "never_spendable_usd": 1.00,
+  "buckets": {
+    "phase0_smoke": 0.50,
+    "sealed_run_1": 1.20,
+    "partial_rerun": 0.45,
+    "voice_vs_voice": 0.96,
+    "public_text_pool": 0.45
+  },
+  "note": "Plan v2 budget, $10 credit variant. Config may only lower caps; the code constant ABSOLUTE_HARD_STOP_USD (9.00) cannot be raised by editing this file."
+}

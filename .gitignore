@@ -1,0 +1,21 @@
+# secrets and local env
+.env
+.env.*
+*.key
+*.pem
+secrets/
+# audio scratch and raw captures
+audio-scratch/
+*.wav
+*.pcm
+*.raw
+tmp/
+# dependencies and build output
+node_modules/
+# sealed case text lives outside the repo; never commit it
+sealed/
+sealed-cases*
+*.sealed.jsonl
+# ledger lock and local scratch (the ledger itself, spend/ledger.jsonl, IS committed and has no secrets)
+spend/*.lock
+spend/*.tmp

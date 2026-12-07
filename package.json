@@ -1,0 +1,1 @@
+{"name":"voice-front-desk","version":"0.1.0","private":true,"type":"module","scripts":{"test":"node --test \"test/**/*.test.js\"","fixture":"node scripts/gen-fixture.js"},"license":"MIT"}
