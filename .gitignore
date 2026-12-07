@@ -19,3 +19,7 @@ sealed-cases*
 # ledger lock and local scratch (the ledger itself, spend/ledger.jsonl, IS committed and has no secrets)
 spend/*.lock
 spend/*.tmp
+
+# local review scratch; do not commit
+.review-tmp*
+evidence/usage/
