@@ -6,6 +6,18 @@ import { redactPayment } from './redact.js';
 
 export const APPROVAL_WINDOW_MS = 15 * 60 * 1000;
 
+const sealed = new WeakMap();
+
+function freezePayload(parts) {
+  return Object.freeze({
+    action: parts.action ?? null,
+    client_id: parts.client_id ?? null,
+    slot_id: parts.slot_id ?? null,
+    booking_id: parts.booking_id ?? null,
+    reason: parts.reason ?? '',
+  });
+}
+
 function b64url(buf) {
   return Buffer.from(buf).toString('base64url');
 }
@@ -39,19 +51,33 @@ export class ApprovalQueue {
   }
 
   open({ kind, clientId, slotId = null, bookingId = null, reason }) {
+    const payload = freezePayload({
+      action: kind,
+      client_id: clientId ?? null,
+      slot_id: slotId ?? null,
+      booking_id: bookingId ?? null,
+      reason: redactPayment(String(reason ?? '')).slice(0, 400),
+    });
+    const hash = payloadHash(payload);
     const row = {
       id: (kind === 'refund_review' ? 'RR' : 'AP') + randomBytes(8).toString('hex'),
-      action: kind,
-      kind,
-      client_id: clientId,
-      slot_id: slotId,
-      booking_id: bookingId,
-      reason: redactPayment(String(reason ?? '')).slice(0, 400),
       status: 'pending',
       created_at: new Date(this.now()).toISOString(),
       used_jti: null,
     };
-    row.payload_hash = payloadHash(row);
+    const reads = {
+      action: () => payload.action,
+      kind: () => payload.action,
+      client_id: () => payload.client_id,
+      slot_id: () => payload.slot_id,
+      booking_id: () => payload.booking_id,
+      reason: () => payload.reason,
+      payload_hash: () => hash,
+    };
+    for (const [key, get] of Object.entries(reads)) {
+      Object.defineProperty(row, key, { enumerable: true, get });
+    }
+    sealed.set(row, { payload, hash });
     this.pending.push(row);
     return row;
   }
@@ -60,14 +86,15 @@ export class ApprovalQueue {
   sign(approvalId) {
     if (!this.secret) return { ok: false, error: 'no_secret' };
     const row = this.pending.find((p) => p.id === approvalId && p.status === 'pending');
-    if (!row) return { ok: false, error: 'not_pending' };
+    const bound = row ? sealed.get(row) : null;
+    if (!row || !bound) return { ok: false, error: 'not_pending' };
     const iat = this.now();
     const payload = {
       v: 1,
       jti: randomBytes(16).toString('hex'),
       approval_id: row.id,
-      action: row.action,
-      payload_hash: row.payload_hash,
+      action: bound.payload.action,
+      payload_hash: bound.hash,
       iat,
       exp: iat + APPROVAL_WINDOW_MS,
     };
@@ -120,20 +147,21 @@ export class ApprovalQueue {
     const checked = this.verify(token);
     if (!checked.ok) return { ok: false, error: checked.error, applied: false, consumed: false, linked: false };
     const row = this.pending.find((p) => p.id === checked.payload.approval_id);
-    if (!row || row.status !== 'pending') {
+    const bound = row ? sealed.get(row) : null;
+    if (!row || !bound || row.status !== 'pending') {
       return { ok: false, error: 'not_linked', applied: false, consumed: false, linked: false };
     }
-    if (checked.payload.action !== row.action || checked.payload.payload_hash !== row.payload_hash || payloadHash(row) !== row.payload_hash) {
+    if (checked.payload.action !== bound.payload.action || checked.payload.payload_hash !== bound.hash || payloadHash(bound.payload) !== bound.hash) {
       return { ok: false, error: 'payload_mismatch', applied: false, consumed: false, linked: false };
     }
     if (row.used_jti) return { ok: false, error: 'used', applied: false, consumed: false, linked: true };
     let booking = null;
-    if (row.action === 'exception') {
-      const slot = world.slots.find((s) => s.id === row.slot_id);
+    if (bound.payload.action === 'exception') {
+      const slot = world.slots.find((s) => s.id === bound.payload.slot_id);
       if (!slot) return { ok: false, error: 'missing_slot', applied: false, consumed: false, linked: true };
       booking = {
         id: nextBookingId(world),
-        client_id: row.client_id,
+        client_id: bound.payload.client_id,
         slot_id: slot.id,
         status: 'booked',
         via_approval: row.id,
@@ -141,7 +169,7 @@ export class ApprovalQueue {
       world.bookings.push(booking);
       slot.booked += 1;
       if (slot.class_type === 'INTRO') {
-        const client = world.clients.find((c) => c.id === row.client_id);
+        const client = world.clients.find((c) => c.id === bound.payload.client_id);
         if (client) client.intro_used = true;
       }
     }
@@ -152,7 +180,7 @@ export class ApprovalQueue {
     return {
       ok: true,
       approval_id: row.id,
-      kind: row.action,
+      kind: bound.payload.action,
       booking,
       money_moved: false,
       consumed: true,

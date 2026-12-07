@@ -45,6 +45,42 @@ function luhnWindow(digits) {
   return null;
 }
 
+function isUnicodeSpace(code) {
+  if (code === 0x09 || code === 0x0a || code === 0x0b || code === 0x0c || code === 0x0d || code === 0xa0) return true;
+  if (code >= 0x2000 && code <= 0x200b) return true;
+  if (code === 0x2028 || code === 0x2029 || code === 0x202f || code === 0x205f || code === 0x3000 || code === 0xfeff) return true;
+  return false;
+}
+
+function escapeLen(src, i) {
+  if (src[i] !== '\\') return 0;
+  const mark = src[i + 1];
+  if (mark === 't' || mark === 'n' || mark === 'r' || mark === 'f') return 2;
+  if (mark !== 'u') return 0;
+  const hex = src.slice(i + 2, i + 6);
+  if (!/^[0-9a-fA-F]{4}$/.test(hex)) return 0;
+  return isUnicodeSpace(Number.parseInt(hex, 16)) ? 6 : 0;
+}
+
+/** Real whitespace and JSON whitespace escapes become a single space, with a map back to the source. */
+function decodeWhitespace(src) {
+  let text = '';
+  const map = [];
+  for (let i = 0; i < src.length;) {
+    const n = escapeLen(src, i);
+    map.push(i);
+    if (n) {
+      text += ' ';
+      i += n;
+      continue;
+    }
+    const ch = src[i];
+    text += isUnicodeSpace(ch.codePointAt(0)) || /\s/.test(ch) ? ' ' : ch;
+    i += 1;
+  }
+  return { text, map };
+}
+
 /** Digit and spoken-digit groups, joined across short separators. */
 export function cardGroups(text) {
   const s = String(text);
@@ -82,16 +118,19 @@ export function cardGroups(text) {
  * longer run, grouped digits, or spoken digits) or a spoken run of that length.
  */
 export function findPans(text) {
-  const s = String(text);
+  const src = String(text);
+  const decoded = decodeWhitespace(src);
   const hits = [];
-  for (const group of cardGroups(s)) {
+  for (const group of cardGroups(decoded.text)) {
     const window = luhnWindow(group.digits);
     const spokenRun = group.spoken && group.digits.length >= 13 && group.digits.length <= 19;
     if (!window && !spokenRun) continue;
+    const from = decoded.map[group.start];
+    const to = group.end < decoded.map.length ? decoded.map[group.end] : src.length;
     hits.push({
-      raw: s.slice(group.start, group.end),
+      raw: src.slice(from, to),
       digits: window ?? group.digits,
-      index: group.start,
+      index: from,
       luhn: Boolean(window),
     });
   }
@@ -113,7 +152,35 @@ export function containsPan(text) {
   return findPans(text).length > 0;
 }
 
-/** Redact every string inside a JSON-safe value. Used before anything is retained. */
+function redactString(value) {
+  const trimmed = value.trim();
+  const wrapped = (trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'));
+  if (wrapped) {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed && typeof parsed === 'object') return JSON.stringify(redactValue(parsed));
+    } catch {
+      // Not JSON. Redact the text itself.
+    }
+  }
+  return redactPayment(value);
+}
+
+/** Redact every string before it is serialised. Nested JSON text is decoded first. */
 export function redactValue(value) {
-  return JSON.parse(redactPayment(JSON.stringify(value)));
+  if (typeof value === 'string') return redactString(value);
+  if (typeof value === 'number' || typeof value === 'boolean' || value == null) return value;
+  if (Array.isArray(value)) return value.map((item) => redactValue(item));
+  if (typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(value, key)) continue;
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+      const desc = Object.getOwnPropertyDescriptor(value, key);
+      if (!desc || !Object.hasOwn(desc, 'value')) continue;
+      out[key] = redactValue(desc.value);
+    }
+    return out;
+  }
+  return value;
 }

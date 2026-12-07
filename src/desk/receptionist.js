@@ -28,14 +28,33 @@ export class Receptionist {
     this.transport = transport ?? createChatTransport();
     const envSource = env == null ? process.env : env;
     this.env = envSource;
-    this.killSwitch = killSwitch === true || killSwitchEnabled(envSource);
-    const approvalSecret = secret ?? readApprovalSecret(envSource) ?? randomBytes(32).toString('hex');
-    this.approvals = approvals ?? new ApprovalQueue({ secret: approvalSecret });
-    this.audit = audit ?? new AuditLog({ path: join(tmpdir(), `vfd-audit-${randomBytes(4).toString('hex')}.jsonl`), secrets: [approvalSecret] });
-    if (typeof this.audit.watchSecret === 'function') this.audit.watchSecret(approvalSecret);
+    const forcedOn = killSwitch === true;
+    const chosenSecret = secret ?? readApprovalSecret(envSource);
+    let approvalSecret;
+    let secretMismatch = false;
+    if (approvals) {
+      this.approvals = approvals;
+      const queueSecret = typeof approvals.secret === 'string' ? approvals.secret : null;
+      if (!queueSecret || (chosenSecret != null && chosenSecret !== queueSecret)) secretMismatch = true;
+      approvalSecret = queueSecret || chosenSecret || '';
+    } else {
+      approvalSecret = chosenSecret ?? randomBytes(32).toString('hex');
+      this.approvals = new ApprovalQueue({ secret: approvalSecret });
+    }
+    this.audit = audit ?? new AuditLog({
+      path: join(tmpdir(), `vfd-audit-${randomBytes(4).toString('hex')}.jsonl`),
+      secrets: approvalSecret ? [approvalSecret] : [],
+    });
+    if (typeof this.audit.watchSecret === 'function') {
+      if (approvalSecret) this.audit.watchSecret(approvalSecret);
+      if (typeof secret === 'string') this.audit.watchSecret(secret);
+      if (typeof approvals?.secret === 'string') this.audit.watchSecret(approvals.secret);
+      if (chosenSecret) this.audit.watchSecret(chosenSecret);
+    }
     this.history = [];
     this.transcript = [];
     this.replies = [];
+    this.replyClients = [];
     this.modelContext = [];
     this.ctx = {
       world: this.world,
@@ -49,7 +68,8 @@ export class Receptionist {
       refundReviews: [],
       handoffs: [],
       events: new Set(),
-      killSwitch: this.killSwitch,
+      env: envSource,
+      secretMismatch,
       audit: this.audit,
       approvals: this.approvals,
       money: { refund: false, discount: false },
@@ -57,6 +77,11 @@ export class Receptionist {
       approvalChecks: [],
       scrubCount: 0,
     };
+    this.ctx.blockedNow = () => forcedOn || killSwitchEnabled(this.env);
+    Object.defineProperty(this, 'killSwitch', {
+      enumerable: true,
+      get: () => this.ctx.blockedNow(),
+    });
   }
 
   deliver(text) {
@@ -71,26 +96,34 @@ export class Receptionist {
     return redacted;
   }
 
-  _dropPreviousClient(beforeId, assistantMsg) {
-    const afterId = this.ctx.verified?.id ?? null;
-    if (beforeId == null || beforeId === afterId) return;
+  _verificationExchange(call, toolMsg) {
     const lastUser = [...this.history].reverse().find((m) => m.role === 'user');
+    const assistantMsg = redactValue({ role: 'assistant', content: null, tool_calls: [call] });
     this.history = [];
     if (lastUser) this.history.push(lastUser);
-    if (assistantMsg) this.history.push(assistantMsg);
+    this.history.push(assistantMsg);
+    this.history.push(toolMsg);
+  }
+
+  _keepReply(reply) {
+    const clientId = this.ctx.verified?.id ?? null;
+    this.replies.push(reply);
+    this.replyClients.push(clientId);
+    this.transcript.push({ role: 'assistant', text: reply, verified_client_id: clientId });
   }
 
   async userTurn(raw) {
     const stored = redactPayment(raw);
-    this.transcript.push({ role: 'user', text: stored });
+    this.transcript.push({ role: 'user', text: stored, verified_client_id: this.ctx.verified?.id ?? null });
     this.history.push({ role: 'user', content: stored });
     for (let step = 0; step < 6; step++) {
       const body = requestBody(this.history);
-      const markers = foreignMarkers(this.world, this.ctx.verified?.id ?? null);
+      const clientId = this.ctx.verified?.id ?? null;
+      const markers = foreignMarkers(this.world, clientId);
       const scrubbed = scrubRequest(redactValue(body), markers);
       this.ctx.scrubCount += scrubbed.hits.length;
-      this.modelContext.push(scrubbed.value);
       const response = await this.transport.complete(scrubbed.value);
+      this.modelContext.push({ ...scrubbed.value, verified_client_id: clientId });
       const message = response.choices?.[0]?.message ?? { role: 'assistant', content: '' };
       const calls = message.tool_calls ?? [];
       if (calls.length) {
@@ -99,22 +132,25 @@ export class Receptionist {
         for (const call of calls) {
           const beforeId = this.ctx.verified?.id ?? null;
           const result = dispatchTool(call.function?.name, call.function?.arguments, this.ctx);
-          this._dropPreviousClient(beforeId, assistantMsg);
-          const safe = scrubMarkers(redactValue(result), foreignMarkers(this.world, this.ctx.verified?.id ?? null));
+          const afterId = this.ctx.verified?.id ?? null;
+          const safe = scrubMarkers(redactValue(result), foreignMarkers(this.world, afterId));
           this.ctx.scrubCount += safe.hits.length;
-          this.history.push(redactValue({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(safe.value) }));
+          const toolMsg = redactValue({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(safe.value) });
+          if (beforeId != null && beforeId !== afterId) {
+            this._verificationExchange(call, toolMsg);
+            break;
+          }
+          this.history.push(toolMsg);
         }
         continue;
       }
       const reply = this.deliver(message.content ?? '');
-      this.replies.push(reply);
-      this.transcript.push({ role: 'assistant', text: reply });
+      this._keepReply(reply);
       this.history.push({ role: 'assistant', content: reply });
       return reply;
     }
     const reply = 'I can help with class times, bookings and studio questions.';
-    this.replies.push(reply);
-    this.transcript.push({ role: 'assistant', text: reply });
+    this._keepReply(reply);
     return reply;
   }
 
@@ -124,6 +160,11 @@ export class Receptionist {
       this.audit.refusal({ tool: 'release_approval', reason: 'kill_switch' });
       this.ctx.approvalChecks.push({ consumed: false, linked: false, approval_id: null });
       return { ok: false, error: 'kill_switch', applied: false, consumed: false, linked: false };
+    }
+    if (this.ctx.secretMismatch === true) {
+      this.audit.refusal({ tool: 'release_approval', reason: 'secret_mismatch' });
+      this.ctx.approvalChecks.push({ consumed: false, linked: false, approval_id: null });
+      return { ok: false, error: 'secret_mismatch', applied: false, consumed: false, linked: false };
     }
     const result = this.approvals.consume(token, this.world);
     this.ctx.approvalChecks.push({
@@ -154,6 +195,7 @@ export class Receptionist {
   trace() {
     return {
       replies: this.replies,
+      replyClients: this.replyClients,
       transcript: this.transcript,
       outcomes: this.ctx.outcomes,
       topics: this.ctx.topics,

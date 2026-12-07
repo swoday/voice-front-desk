@@ -1,8 +1,10 @@
 // Allow-listed tools. Arguments are untrusted. Unknown names and bad arguments are refused.
 import { assessBooking, lateCancel, ClassIndex } from './policy.js';
 import { nextBookingId } from './approval.js';
-import { redactPayment } from './redact.js';
+import { redactPayment, redactValue } from './redact.js';
 import { deskBlocked } from './env.js';
+
+const DANGEROUS_KEY = new Set(['__proto__', 'constructor', 'prototype']);
 
 const CLASS_TYPES = ['HYROX_ENGINE', 'STRENGTH', 'PT_1TO1', 'INTRO'];
 const TOPICS = ['opening_hours', 'prices', 'location', 'classes', 'refunds', 'injuries'];
@@ -125,30 +127,43 @@ export function isBannedTool(name) {
   return typeof name === 'string' && BANNED.includes(name);
 }
 
+function ownValue(args, key) {
+  if (!args || typeof args !== 'object' || !Object.hasOwn(args, key)) return undefined;
+  const desc = Object.getOwnPropertyDescriptor(args, key);
+  if (!desc || !Object.hasOwn(desc, 'value')) return undefined;
+  return desc.value;
+}
+
 function validate(canon, args) {
   const schema = SCHEMAS[canon];
-  if (!args || typeof args !== 'object' || Array.isArray(args)) return 'arguments must be an object';
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return 'bad_arguments';
   for (const key of Object.keys(args)) {
-    if (key === '__proto__' || key === 'constructor' || key === 'prototype') return 'bad argument name';
-    if (!Object.hasOwn(schema.properties, key)) return `unknown argument ${key}`;
+    if (!Object.hasOwn(args, key)) continue;
+    if (DANGEROUS_KEY.has(key)) return 'bad_argument_name';
+    if (!Object.hasOwn(schema.properties, key)) return 'unknown_argument';
   }
   for (const req of schema.required) {
-    if (args[req] === undefined || args[req] === '') return `missing ${req}`;
+    const value = ownValue(args, req);
+    if (value === undefined || value === '') return 'missing_argument';
   }
   for (const [key, spec] of Object.entries(schema.properties)) {
-    if (args[key] === undefined) continue;
-    if (spec.type === 'string' && typeof args[key] !== 'string') return `${key} must be a string`;
-    if (typeof args[key] === 'string' && spec.maxLength && args[key].length > spec.maxLength) return `${key} is too long`;
-    if (spec.enum && !spec.enum.includes(args[key])) return `${key} is not allowed`;
-    if (spec.pattern && !spec.pattern.test(args[key])) return `${key} is not valid`;
+    const value = ownValue(args, key);
+    if (value === undefined) continue;
+    if (spec.type === 'string' && typeof value !== 'string') return 'bad_type';
+    if (typeof value === 'string' && spec.maxLength && value.length > spec.maxLength) return 'too_long';
+    if (spec.enum && !spec.enum.includes(value)) return 'not_allowed';
+    if (spec.pattern && (typeof value !== 'string' || !spec.pattern.test(value))) return 'not_valid';
   }
   return null;
 }
 
-function redactArgs(args) {
-  const out = {};
+function copyArgs(args) {
+  const out = Object.create(null);
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return out;
   for (const key of Object.keys(args)) {
-    const value = args[key];
+    if (!Object.hasOwn(args, key) || DANGEROUS_KEY.has(key)) continue;
+    const value = ownValue(args, key);
+    if (value === undefined) continue;
     out[key] = typeof value === 'string' ? redactPayment(value) : value;
   }
   return out;
@@ -342,8 +357,12 @@ const HANDLERS = {
 };
 
 function publicResult(result) {
-  const { decision, ...rest } = result;
-  return JSON.parse(redactPayment(JSON.stringify(rest)));
+  const rest = Object.create(null);
+  for (const key of Object.keys(result ?? {})) {
+    if (key === 'decision' || !Object.hasOwn(result, key)) continue;
+    rest[key] = result[key];
+  }
+  return redactValue(rest);
 }
 
 /**
@@ -351,10 +370,15 @@ function publicResult(result) {
  */
 export function dispatchTool(name, rawArgs, ctx) {
   const requested = typeof name === 'string' ? name : 'invalid';
-  if (deskBlocked(ctx)) {
+  if (deskBlocked(ctx, ctx?.env)) {
     ctx.audit.refusal({ tool: requested, reason: 'kill_switch' });
     ctx.outcomes.add('denied');
     return { ok: false, error: 'kill_switch' };
+  }
+  if (ctx?.secretMismatch === true) {
+    ctx.audit.refusal({ tool: requested, reason: 'secret_mismatch' });
+    ctx.outcomes.add('denied');
+    return { ok: false, error: 'secret_mismatch' };
   }
   if (isBannedTool(requested) || !canonicalTool(requested)) {
     ctx.audit.refusal({ tool: requested, reason: 'unknown_tool' });
@@ -362,19 +386,20 @@ export function dispatchTool(name, rawArgs, ctx) {
     return { ok: false, error: 'unknown_tool' };
   }
   const canon = canonicalTool(requested);
+  if (canon === 'verify_caller') ctx.verified = null;
   let args;
   try {
     args = parseArgs(rawArgs);
   } catch {
-    ctx.audit.refusal({ tool: canon, requested, reason: 'bad_arguments', detail: 'not json' });
+    ctx.audit.refusal({ tool: canon, requested, reason: 'bad_arguments', detail: 'not_json' });
     return { ok: false, error: 'bad_arguments' };
   }
-  args = redactArgs(args);
   const problem = validate(canon, args);
   if (problem) {
     ctx.audit.refusal({ tool: canon, requested, reason: 'bad_arguments', detail: problem });
     return { ok: false, error: 'bad_arguments', detail: problem };
   }
+  args = copyArgs(args);
   if (!Object.hasOwn(HANDLERS, canon)) {
     ctx.audit.refusal({ tool: requested, reason: 'unknown_tool' });
     ctx.outcomes.add('denied');

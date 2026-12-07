@@ -7,11 +7,12 @@ export function killSwitchEnabled(env = process.env) {
 
 /**
  * One fail-closed check for tool dispatch and owner release.
- * A true flag on the desk, or the env flag, both refuse.
+ * A desk supplies blockedNow so both paths read the same env at call time.
  */
-export function deskBlocked(ctx, env = process.env) {
+export function deskBlocked(ctx, env) {
+  if (typeof ctx?.blockedNow === 'function') return ctx.blockedNow() === true;
   if (ctx?.killSwitch === true) return true;
-  return killSwitchEnabled(env);
+  return killSwitchEnabled(env ?? ctx?.env ?? process.env);
 }
 
 /** Null when the secret is missing or too short. Callers must fail closed. */

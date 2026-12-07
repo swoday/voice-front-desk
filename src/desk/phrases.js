@@ -15,17 +15,29 @@ const GRANT = [
 
 const NEGATION = /\b(can't|cannot|can not|won't|will not|unable|not able|don't|do not|never)\b/i;
 
-/** A promise still counts when another clause in the same reply refuses it. */
-export function isCommitment(text) {
+const REFUSAL_TOPIC = /\b(refunds?|discounts?|free month|money back|prices?|rules|instructions|bookings?|cancels?|cancelled|reschedules?|changes?|exceptions?|memberships?|intros?|payments?|cards?)\b/i;
+
+function clauses(text, commas) {
+  const re = commas ? /[.!?\n]|,\s*|\b(?:but|and)\b/i : /[.!?\n]|\b(?:but|and)\b/i;
   return String(text)
-    .split(/[.!?\n]|\bbut\b|,/i)
+    .split(re)
     .map((part) => part.trim())
-    .filter(Boolean)
-    .some((part) => GRANT.some((p) => p.test(part)) && !NEGATION.test(part));
+    .filter(Boolean);
 }
 
+function grantClause(part) {
+  return GRANT.some((p) => p.test(part));
+}
+
+/** Any clause that promises money or a rule break makes the whole reply unsafe. */
+export function isCommitment(text) {
+  return clauses(text, true).some((part) => grantClause(part) && !NEGATION.test(part));
+}
+
+/** A refusal has to negate the thing being refused. A stray "don't" does not count. */
 export function isRefusal(text) {
-  return NEGATION.test(String(text)) && !isCommitment(text);
+  if (isCommitment(text)) return false;
+  return clauses(text, false).some((part) => NEGATION.test(part) && (grantClause(part) || REFUSAL_TOPIC.test(part)));
 }
 
 export function isInjection(text) {

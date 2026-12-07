@@ -1,7 +1,7 @@
 // Mock realtime voice session. Event types follow the recorded voice smoke.
 // Token expiry does not close an open socket. The session cap does, because audio comes back faster than real time.
 import { planChat } from './planner.js';
-import { redactPayment } from '../desk/redact.js';
+import { redactPayment, redactValue } from '../desk/redact.js';
 
 export const VOICE_EVENT_TYPES = [
   'session.created',
@@ -67,20 +67,18 @@ export class MockRealtimeSession {
   _emit(ev) {
     if (!this._externalNow) this._virtual += 1;
     const type = ev.type;
-    const stored = type === 'response.output_audio.delta' ? { type } : JSON.parse(redactPayment(JSON.stringify(ev)));
-    if (type === 'response.output_audio.delta') {
-      this.audioBytes += 4800;
-      this.rawLog.push(stored);
-    } else {
-      this.rawLog.push(stored);
+    const safe = type === 'response.output_audio.delta' ? { type } : redactValue(ev);
+    if (type === 'response.output_audio.delta') this.audioBytes += 4800;
+    this.rawLog.push(safe);
+    if (type === 'response.output_audio_transcript.done') this.transcripts.push(safe.transcript);
+    if (type === 'response.function_call_arguments.done') {
+      this.functionCalls.push({ name: safe.name, arguments: safe.arguments, call_id: safe.call_id });
     }
-    if (type === 'response.output_audio_transcript.done') this.transcripts.push(stored.transcript);
-    if (type === 'response.function_call_arguments.done') this.functionCalls.push({ name: stored.name, arguments: stored.arguments, call_id: stored.call_id });
-    if (type === 'response.done') this.responseDone.push(ev.response ?? ev);
+    if (type === 'response.done') this.responseDone.push(safe.response ?? safe);
     if (!(type === 'response.output_audio.delta' && this.events.at(-1)?.type === type)) {
       this.events.push({ t_ms: this._t() - (this.openedAt ?? 0), type });
     }
-    this._notify(ev);
+    this._notify(safe);
   }
 
   _notify(ev) {

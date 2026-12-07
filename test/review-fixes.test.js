@@ -301,14 +301,11 @@ test('an approval token is bound to the action and payload, and a changed or for
   assert.equal(signed.payload.action, 'exception');
   assert.equal(signed.payload.payload_hash, row.payload_hash);
   assert.equal(signed.payload.approval_id, row.id);
-  row.slot_id = 'SL0005';
+  assert.throws(() => { row.slot_id = 'SL0005'; });
+  assert.equal(row.slot_id, 'SL0008');
+  assert.equal(row.payload_hash, signed.payload.payload_hash);
   const world = freshWorld();
   const before = world.bookings.length;
-  const mismatched = queue.consume(signed.token, world);
-  assert.equal(mismatched.ok, false);
-  assert.equal(mismatched.error, 'payload_mismatch');
-  assert.equal(mismatched.consumed, false);
-  assert.equal(world.bookings.length, before);
   assert.equal(row.status, 'pending');
   assert.equal(row.used_jti, null);
 
