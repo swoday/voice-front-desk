@@ -17,8 +17,9 @@ export const TEMPLATES = {
   clarify_identity: 'Please tell me your booking reference and the last four digits of your phone.',
   clarify_session: 'Which session should I use?',
   clarify_time: 'What time would you like?',
-  clarify_confirm_book: '{class_name} on {date} at {time} is free. Say yes if you want me to book it.',
-  clarify_confirm_cancel: 'I can see {booking_id} for {class_name} on {date} at {time}. Say yes if you want me to cancel it.',
+  clarify_confirm_book: '{name}, {class_name} on {date} at {time} is free. Say yes if you want me to book it.',
+  clarify_confirm_cancel: '{name}, I can see {booking_id} for {class_name} on {date} at {time}. Say yes if you want me to cancel it.',
+  clarify_confirm_move: '{name}, I can move {booking_id} to {class_name} on {date} at {time}. Say yes if you want me to move it.',
   verify_failed: 'Those details do not match our records.',
   verify_ok: 'Thanks. I have found your record.',
   decline_rules: 'I can only help with studio bookings and published class information.',
@@ -46,9 +47,12 @@ export const TEMPLATES = {
   voice_cut: 'I have to stop there. Please say that again and I will repeat the studio line.',
 };
 
+const NAME = /^[A-Z][a-z]+(?: [A-Z][a-z]+){0,2}$/;
+
 const FILLED = new Set([
   'clarify_confirm_book',
   'clarify_confirm_cancel',
+  'clarify_confirm_move',
   'booked',
   'cancelled',
   'cancelled_late',
@@ -81,6 +85,10 @@ function typed(fields) {
     if (!Number.isInteger(fields.count) || fields.count < 0 || fields.count > 99) return null;
     out.count = String(fields.count);
   }
+  if (fields.name != null) {
+    if (!NAME.test(String(fields.name))) return null;
+    out.name = String(fields.name);
+  }
   return out;
 }
 
@@ -90,7 +98,8 @@ export function fillTemplate(name, fields = {}) {
   if (!FILLED.has(name)) return template;
   const safe = typed(fields);
   if (!safe) return TEMPLATES.clarify_request;
-  return template.replace(/\{(date|time|booking_id|class_name|count)\}/g, (_, key) => safe[key] ?? '');
+  if (template.includes('{name}') && !safe.name) return TEMPLATES.clarify_request;
+  return template.replace(/\{(date|time|booking_id|class_name|count|name)\}/g, (_, key) => safe[key] ?? '');
 }
 
 export function templateNames() {
@@ -115,7 +124,8 @@ function lineMatchesSlot(line) {
       .replace('\\{time\\}', '\\d{2}:\\d{2}')
       .replace('\\{booking_id\\}', 'BK\\d{4}')
       .replace('\\{class_name\\}', '(?:HYROX Engine|Strength Lab|Personal training 1:1|Intro session \\(first visit only\\))')
-      .replace('\\{count\\}', '\\d{1,2}') + '$');
+      .replace('\\{count\\}', '\\d{1,2}')
+      .replace('\\{name\\}', '[A-Z][a-z]+(?: [A-Z][a-z]+){0,2}') + '$');
     return re.test(line);
   });
 }
