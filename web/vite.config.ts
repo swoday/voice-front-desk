@@ -1,7 +1,12 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { createDemo, writeNode } from "./src/demo-server.js";
+import { applyCorpusInputs, parseComparison, pendingComparison } from "./src/compare.ts";
+import { resolvePlatformCards } from "./src/platform.ts";
+import { parseSealedResult, pendingSealed } from "./src/sealed.ts";
 import {
   MAX_BODY_BYTES,
   TOO_LARGE_MESSAGE,
@@ -18,10 +23,54 @@ function loadPage(): string {
   const study = parseCaseStudy(
     JSON.parse(readFileSync(join(root, "public/data/case-study.json"), "utf8")),
   );
-  return renderPage(study);
+  const side = join(root, "public/data/side-by-side.json");
+  let comparison = pendingComparison();
+  if (existsSync(side)) {
+    try {
+      comparison = parseComparison(JSON.parse(readFileSync(side, "utf8")));
+    } catch {
+      comparison = pendingComparison();
+    }
+  }
+  const corpusPath = join(root, "../test/attacks/corpus.jsonl");
+  if (comparison.status === "ready" && existsSync(corpusPath)) {
+    const corpus = readFileSync(corpusPath, "utf8")
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .map((line) => JSON.parse(line) as unknown);
+    comparison = applyCorpusInputs(comparison, corpus);
+  }
+  const docPath = join(root, "../docs/GROK-PLATFORM.md");
+  const doc = existsSync(docPath) ? readFileSync(docPath, "utf8") : null;
+  const sealedPath = join(root, "public/data/sealed-v2.json");
+  let sealed = pendingSealed();
+  if (existsSync(sealedPath)) {
+    try {
+      sealed = parseSealedResult(JSON.parse(readFileSync(sealedPath, "utf8")));
+    } catch {
+      sealed = pendingSealed();
+    }
+  }
+  return renderPage(study, comparison, resolvePlatformCards(doc), sealed);
 }
 
 function sitePlugin(): Plugin {
+  const demo = createDemo({ env: process.env });
+  const desk = (
+    req: { url?: string },
+    res: { statusCode: number; setHeader: (name: string, value: string) => void; end: (body: string) => void },
+    next: () => void,
+  ) => {
+    const url = req.url?.split("?")[0];
+    if (url === "/how-we-test") {
+      req.url = "/how-we-test/";
+    }
+    if (url !== "/api/desk") {
+      next();
+      return;
+    }
+    void writeNode(demo, req, res);
+  };
   const attack = (
     req: {
       url?: string;
@@ -84,9 +133,11 @@ function sitePlugin(): Plugin {
       return html.replace("<!--PAGE-->", loadPage());
     },
     configureServer(server) {
+      server.middlewares.use(desk);
       server.middlewares.use(attack);
     },
     configurePreviewServer(server) {
+      server.middlewares.use(desk);
       server.middlewares.use(attack);
     },
   };
@@ -94,6 +145,14 @@ function sitePlugin(): Plugin {
 
 export default defineConfig({
   plugins: [sitePlugin()],
-  preview: { port: 4173, strictPort: true },
-  server: { port: 4173, strictPort: true },
+  build: {
+    rollupOptions: {
+      input: {
+        main: resolve(root, "index.html"),
+        how: resolve(root, "how-we-test/index.html"),
+      },
+    },
+  },
+  preview: { port: 4173, strictPort: true, host: true },
+  server: { port: 4173, strictPort: true, host: true },
 });
