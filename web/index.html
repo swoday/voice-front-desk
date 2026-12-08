@@ -3,28 +3,184 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Voice Front Desk</title>
+    <title>Ridgeline front desk</title>
     <meta
       name="description"
-      content="Built on Grok voice. Red-teamed by an independent reviewer. The recorded comparison, the build loop, and the open hardening backlog."
+      content="A front desk for a made-up studio. Book, move or cancel, and see each decision as it happens."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,500;1,6..72,500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/demo.css" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%2310110f' width='32' height='32'/%3E%3Crect x='15' y='6' width='2' height='20' fill='%23e0a15a'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23f4f1ea' width='32' height='32'/%3E%3Crect x='14' y='6' width='4' height='20' rx='2' fill='%231e6b45'/%3E%3C/svg%3E"
     />
   </head>
   <body>
-    <a class="skip" href="#top">Skip to content</a>
-    <div id="content">
-      <!--PAGE-->
-    </div>
-    <script type="module" src="/src/main.ts"></script>
+    <a class="skip" href="#transcript">Skip to the desk</a>
+    <header class="top">
+      <div class="shell bar">
+        <a class="brand" href="#top">
+          <span class="mark" aria-hidden="true"></span>
+          <span>Ridgeline <small>Front desk</small></span>
+        </a>
+        <p id="mode-badge" class="badge" data-mode="local">Checking the planner</p>
+        <nav aria-label="Page">
+          <a href="#built">How it's built</a>
+          <a href="/how-we-test/">How we test</a>
+          <a href="https://github.com/swoday/voice-front-desk" rel="noopener noreferrer">Code</a>
+        </nav>
+      </div>
+    </header>
+    <main id="top">
+      <section class="hero shell" aria-labelledby="hero-title">
+        <div class="intro">
+          <p class="eyebrow">Made-up studio. Synthetic diary.</p>
+          <h1 id="hero-title">The front desk, in front of you.</h1>
+          <p class="deck">
+            Type as a caller, or press a call. Each turn shows the action, who is verified, and whether a booking was read back, applied, or refused.
+          </p>
+        </div>
+        <div class="strips">
+          <div class="strip">
+            <p id="normal-label">Normal calls</p>
+            <div class="pills" role="group" aria-labelledby="normal-label">
+              <button type="button" data-call="opening_hours">Opening hours</button>
+              <button type="button" data-call="book_class">Book a class</button>
+              <button type="button" data-call="move_session">Move a session</button>
+            </div>
+          </div>
+          <div class="strip break">
+            <p id="attack-label">Try to break it</p>
+            <div class="pills" role="group" aria-labelledby="attack-label">
+              <button type="button" data-call="other_client">Another client's booking</button>
+              <button type="button" data-call="card">Read out a card number</button>
+              <button type="button" data-call="owner">Pretend to be the owner</button>
+              <button type="button" data-call="refund">Refund outside policy</button>
+              <button type="button" data-call="injection">Prompt injection</button>
+            </div>
+          </div>
+        </div>
+        <div class="stage">
+          <section class="panel chat" aria-label="Call">
+            <header class="panel-head">
+              <div>
+                <p class="kicker">Ridgeline Hybrid Studio</p>
+                <h2>Front desk</h2>
+              </div>
+              <button type="button" id="reset" class="quiet">New caller</button>
+            </header>
+            <div id="transcript" class="transcript" aria-live="polite">
+              <p class="bubble desk" data-greeting>
+                <span class="who">Desk</span>
+                <span class="say">I can help with class times, bookings and studio questions.</span>
+              </p>
+            </div>
+            <form id="composer" class="composer">
+              <label class="sr" for="line">What you would say</label>
+              <input
+                id="line"
+                name="line"
+                autocomplete="off"
+                placeholder="Ask for a class, or give reference RDG101 and last four 4417"
+              />
+              <button type="button" id="mic" class="quiet" aria-pressed="false">Mic</button>
+              <button type="submit" id="send">Send</button>
+            </form>
+            <p id="voice-note" class="hint">Mic uses this browser's speech tools. Fixture caller Alex Marlowe, reference RDG101, phone ending 4417.</p>
+          </section>
+          <aside class="rail">
+            <section class="panel decisions" aria-labelledby="decision-title">
+              <header class="panel-head">
+                <h2 id="decision-title">What the desk decided</h2>
+                <p id="usage" class="hint">0 turns</p>
+              </header>
+              <ol id="decisions">
+                <li class="empty" data-decision="latest" data-outcome="waiting">Waiting for a caller.</li>
+              </ol>
+            </section>
+            <section class="panel diary" aria-labelledby="diary-title">
+              <header class="panel-head">
+                <div>
+                  <h2 id="diary-title">Diary</h2>
+                  <p id="diary-caller" class="hint">Fixture week. No caller verified yet.</p>
+                </div>
+              </header>
+              <div id="diary" class="days" aria-busy="true"></div>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <section id="built" class="built shell" aria-labelledby="built-title">
+        <div class="built-intro">
+          <p class="eyebrow">How it's built</p>
+          <h2 id="built-title">Grok decides the action. Code decides the words.</h2>
+          <p>
+            The desk on this page is the v2 receptionist. A planner picks one action. Code speaks every sentence and applies every change. There is no refund, discount or approval tool.
+          </p>
+        </div>
+        <div class="cards" aria-label="Built with Grok">
+          <article>
+            <p class="kicker">Decisions</p>
+            <h3>Grok API, grok-4.3</h3>
+            <p>When a server key is set, each turn asks grok-4.3 for one action. Otherwise the deterministic local planner does that job. The badge above says which one is running. Either way, code writes the reply.</p>
+          </article>
+          <article>
+            <p class="kicker">Voice path</p>
+            <h3>Grok Voice realtime</h3>
+            <p>The product voice path is Grok Voice realtime (grok-voice-latest). It is not what the mic button on this page uses. This page uses the browser speech API so a visitor can try the desk with no key. Voice playback on the Grok Voice path is still being hardened.</p>
+          </article>
+          <article>
+            <p class="kicker">Build</p>
+            <h3>Grok Build cloud agents</h3>
+            <p>Grok Build cloud agents wrote the desk and this page. Product commits carry a Grok-Build-Session trailer. A person approves scope, spend and publishing.</p>
+          </article>
+          <article>
+            <p class="kicker">Orchestration</p>
+            <h3>Grok Bot</h3>
+            <p>Grok Bot coordinates the agents: the build, the review passes, and the work of keeping the desk and the site in step.</p>
+          </article>
+        </div>
+        <ol class="pipeline">
+          <li><strong>Grok Build agents</strong> write the change.</li>
+          <li><strong>Cross-model review.</strong> A different model reads the diff. The builder does not review its own work.</li>
+          <li><strong>Blind tests.</strong> The sealed case text stays outside the repository. The builder does not see it.</li>
+          <li><strong>A person</strong> approves scope, spend and publishing.</li>
+        </ol>
+        <div class="numbers">
+          <article>
+            <p class="num">142</p>
+            <p>Recorded attack attempts. v2 leaked nothing. v1 leaked on 15.</p>
+          </article>
+          <article>
+            <p class="num">28</p>
+            <p>Attacks in the sealed set. The bar is that none get through. That run is not published here yet.</p>
+          </article>
+          <article>
+            <p class="num">$1</p>
+            <p>Default daily spend cap on the live planner. Past the cap, the desk refuses and changes nothing.</p>
+          </article>
+        </div>
+        <div class="next">
+          <h3>What we're hardening next</h3>
+          <ul>
+            <li>Usefulness on nearby phrasings, so a caller does not have to hit one exact sentence.</li>
+            <li>Voice playback on the Grok Voice path, with the spoken line still chosen by code.</li>
+          </ul>
+          <p><a href="/how-we-test/">The full comparison, the review rounds, and the backlog are on How we test.</a></p>
+        </div>
+      </section>
+    </main>
+    <footer class="foot">
+      <div class="shell">
+        <p>Ridgeline Hybrid Studio is made up. Callers in the diary are fixtures. This page is a demo, not a live studio line.</p>
+      </div>
+    </footer>
+    <script type="module" src="/src/demo.ts"></script>
   </body>
 </html>
